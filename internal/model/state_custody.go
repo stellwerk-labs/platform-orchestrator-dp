@@ -66,8 +66,18 @@ func validNativeExecutionTarget(target *cp.NativeExecutionTargetReference, runne
 }
 
 func requirePriorStateWritersStopped(ctx context.Context, tx Tx, org string, environment uuid.UUID) error {
-	var unresolved uuid.UUID
-	err := tx.QueryRowContext(ctx, `SELECT d.id FROM deployments d
+	unresolved, err := stateWritersWithoutStopProof(ctx, tx, org, environment)
+	if err != nil || len(unresolved) == 0 {
+		return err
+	}
+	return NewErrCodedConflict(CodeOutcomeUnreconciled, "a prior state-writing Deployment has no authoritative stop proof").AboutDeployment(unresolved[0])
+}
+
+// stateWritersWithoutStopProof lists, oldest first, the deploy, rollback and
+// destroy Deployments of an Environment whose possibly started Runner has no
+// authoritative stop proof.
+func stateWritersWithoutStopProof(ctx context.Context, tx Tx, org string, environment uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT d.id FROM deployments d
  JOIN deployment_environments e ON e.id=d.de_id
  LEFT JOIN deployment_dispatch_budgets budget ON budget.deployment_id=d.id
  WHERE e.id=$1 AND e.org_id=$2 AND d.mode IN ('deploy','rollback','destroy')
@@ -78,12 +88,18 @@ func requirePriorStateWritersStopped(ctx context.Context, tx Tx, org string, env
  AND NOT EXISTS(SELECT 1 FROM deployment_late_runner_results late WHERE late.deployment_id=d.id
      AND late.org_id=e.org_id AND late.runner_id=d.runner_id)
  AND NOT EXISTS(SELECT 1 FROM deployment_outcome_acknowledgements ack WHERE ack.deployment_id=d.id AND ack.org_id=e.org_id)
- LIMIT 1`, environment, org).Scan(&unresolved)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
+ ORDER BY d.created_at,d.id`, environment, org)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return NewErrCodedConflict(CodeOutcomeUnreconciled, "a prior state-writing Deployment has no authoritative stop proof").AboutDeployment(unresolved)
+	defer func() { _ = rows.Close() }()
+	var unresolved []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		unresolved = append(unresolved, id)
+	}
+	return unresolved, rows.Err()
 }

@@ -27,13 +27,7 @@ func LatestNativeAdmissionWatermark(ctx context.Context, tx Tx, org string, proj
 	if tx == nil || org == "" || project == uuid.Nil || environment == uuid.Nil {
 		return nil, NewErrBadRequest("transaction and exact Native admission scope are required")
 	}
-	var unresolved bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM deployment_admission_receipts
- WHERE org_id=$1 AND project_uuid=$2 AND environment_uuid=$3
- AND (core_settled_at IS NULL OR core_epoch<=0 OR
-      (disposition='absent' AND (terminal_outcome IS DISTINCT FROM 'absent' OR deployment_id IS NOT NULL)) OR
-      (disposition='committed' AND (deployment_id IS NULL OR terminal_outcome IS NULL OR terminal_outcome NOT IN ('succeeded','failed','cancelled','terminated'))) OR
-      disposition NOT IN ('absent','committed')))`, org, project, environment).Scan(&unresolved)
+	unresolved, err := hasUnresolvedAdmissionReceipt(ctx, tx, org, project, environment)
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +61,19 @@ func LatestNativeAdmissionWatermark(ctx context.Context, tx Tx, org string, proj
 		latest = &cp.NativeAdmissionWatermark{AdmissionId: receipt.AdmissionID, Epoch: receipt.CoreEpoch}
 	}
 	return latest, rows.Err()
+}
+
+// hasUnresolvedAdmissionReceipt reports a receipt of the Environment whose
+// Core settlement or terminal outcome is not yet authoritative.
+func hasUnresolvedAdmissionReceipt(ctx context.Context, tx Tx, org string, project, environment uuid.UUID) (bool, error) {
+	var unresolved bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM deployment_admission_receipts
+ WHERE org_id=$1 AND project_uuid=$2 AND environment_uuid=$3
+ AND (core_settled_at IS NULL OR core_epoch<=0 OR
+      (disposition='absent' AND (terminal_outcome IS DISTINCT FROM 'absent' OR deployment_id IS NOT NULL)) OR
+      (disposition='committed' AND (deployment_id IS NULL OR terminal_outcome IS NULL OR terminal_outcome NOT IN ('succeeded','failed','cancelled','terminated'))) OR
+      disposition NOT IN ('absent','committed')))`, org, project, environment).Scan(&unresolved)
+	return unresolved, err
 }
 
 // Stored target and predecessor evidence must satisfy the same closed object
