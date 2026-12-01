@@ -181,3 +181,7 @@ The publisher refuses any tag that a draft already reserves. After a failure pas
 ## 2026-12-01: What the pipeline path needs that a Job does not
 
 A native Deployment is refused until every one of these holds: the Data Plane has `PIPELINE_SIGNING_KEY_FILE` and Core admission, the actor is a real principal, the Environment was created after the Runner rule, and the Runner declares `pipeline.recipe.v1`. The worker refuses a PostgreSQL primary without `synchronous_standby_names`, so its database needs a real standby. Setting that policy as a server argument hangs the image's initialisation; set it from an init script instead.
+
+## 2026-12-01: Services that only the override defines leave their volumes behind
+
+`make clean` runs `docker compose down -v --remove-orphans` with `compose.yaml` alone. It removes an override-only container as an orphan, but not the anonymous volume its image declares. Mount memory on the image's declared volume paths for such a service, or the first clean leaks a volume per container.

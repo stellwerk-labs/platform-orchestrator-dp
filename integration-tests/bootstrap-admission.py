@@ -68,6 +68,10 @@ def add_native_agent(services, root, config, gateway_port, postgres_port):
     databases = [service["image"] for service in config["services"].values() if "postgres" in service.get("image", "")]
     if not databases:
         raise RuntimeError("the Score PostgreSQL image is required")
+    # These services exist only in the override, where `make clean` would leave the image's
+    # data volumes behind. Memory in their place leaves nothing.
+    memory = list(json.loads(subprocess.check_output(
+        ["docker", "image", "inspect", "--format", "{{json .Config.Volumes}}", databases[0]])))
     credentials = root / "postgres-password"
     if not credentials.exists():
         credentials.write_text(secrets.token_hex(24))
@@ -98,17 +102,17 @@ psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER SYSTEM S
                         "http://platform-orchestrator-dp-platform-orchestrator-dp:8080"},
         "ports": [f"127.0.0.1:{gateway_port}:8080"]}
     services["native-agent-postgres"] = {
-        "image": databases[0], "healthcheck": ready, "ports": [f"127.0.0.1:{postgres_port}:5432"],
+        "image": databases[0], "tmpfs": memory, "healthcheck": ready, "ports": [f"127.0.0.1:{postgres_port}:5432"],
         "environment": {"POSTGRES_USER": "native", "POSTGRES_DB": "native", "POSTGRES_PASSWORD": password},
         "volumes": [{"type": "bind", "source": str(initialise.resolve()),
                      "target": "/docker-entrypoint-initdb.d/require-standby.sh", "read_only": True}]}
     services["native-agent-postgres-standby"] = {
-        "image": databases[0], "user": "postgres", "healthcheck": ready, "environment": {"PGPASSWORD": password},
-        # Compose interpolates a single dollar itself. PostgreSQL refuses the image's shared mode on
-        # its data directory, and a restarted standby keeps the copy it already has.
-        "entrypoint": ["sh", "-ec", 'chmod 0700 "$$PGDATA"; [ -s "$$PGDATA/PG_VERSION" ] || pg_basebackup -D "$$PGDATA" '
-                       '-R -X stream --checkpoint=fast -d "host=native-agent-postgres user=native application_name=standby"; '
-                       'exec postgres'],
+        "image": databases[0], "tmpfs": memory, "healthcheck": ready, "environment": {"PGPASSWORD": password},
+        # Compose interpolates a single dollar itself. PostgreSQL only starts in a private directory it owns.
+        "entrypoint": ["sh", "-ec", """chown postgres "$$PGDATA"; chmod 0700 "$$PGDATA"; exec gosu postgres sh -ec '
+            pg_basebackup -D "$$PGDATA" -R -X stream --checkpoint=fast \\
+                -d "host=native-agent-postgres user=native application_name=standby"
+            exec postgres'"""],
         "depends_on": {"native-agent-postgres": {"condition": "service_healthy"}}}
 
 
