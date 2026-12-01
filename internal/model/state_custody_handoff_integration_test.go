@@ -46,7 +46,9 @@ func commitHandoff(t *testing.T, ctx context.Context, store Databaser, h StateCu
 
 func readHandoff(t *testing.T, ctx context.Context, store Databaser, h StateCustodyHandoff) *StateCustodyHandoff {
 	t.Helper()
-	stored, err := handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) { return ReadStateCustodyHandoff(ctx, tx, h.OrgID, h.EnvironmentID) })
+	stored, err := handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) {
+		return ReadStateCustodyHandoff(ctx, tx, h.OrgID, h.EnvironmentID)
+	})
 	require.NoError(t, err)
 	return stored
 }
