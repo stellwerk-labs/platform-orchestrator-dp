@@ -185,3 +185,7 @@ A native Deployment is refused until every one of these holds: the Data Plane ha
 ## 2026-12-01: Services that only the override defines leave their volumes behind
 
 `make clean` runs `docker compose down -v --remove-orphans` with `compose.yaml` alone. It removes an override-only container as an orphan, but not the anonymous volume its image declares. Mount memory on the image's declared volume paths for such a service, or the first clean leaks a volume per container.
+
+## 2026-12-01: A new migration advances the migration history test
+
+`TestMigrationHistoryReconciliation` asserts the exact versions an upgrade from 54, 55 and 56 applies, so each new migration must extend that list. Pin the change in the same commit as the migration.

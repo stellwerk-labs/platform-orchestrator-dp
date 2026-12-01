@@ -186,7 +186,7 @@ func TestMigrationHistoryReconciliation(t *testing.T) {
 			if retained.version == 54 {
 				applied = append(applied, 55)
 			}
-			require.Equal(t, append(applied, 56), appliedMigrations(t, ctx, db))
+			require.Equal(t, append(applied, 56, 57), appliedMigrations(t, ctx, db))
 		})
 	}
 }
