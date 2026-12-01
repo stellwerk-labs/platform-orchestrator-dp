@@ -191,3 +191,46 @@ func TestNativeAdmissionWatermarkMigrationPreservesOldWritersAndGuardsDowngrade(
 	_, err = provider.Up(f.ctx)
 	require.NoError(t, err)
 }
+
+func TestNativeAdmissionKnowledgeStartsAtACommittedHandoff(t *testing.T) {
+	f := newQueueModelFixture(t)
+	intent := testDeploymentAdmissionIntent()
+	settle := func(intent DeploymentAdmissionReceipt, epoch int64) {
+		f.inTx(t, func(tx TxWithCommit) {
+			_, err := PrepareDeploymentAdmissionReceipt(f.ctx, tx, intent)
+			require.NoError(t, err)
+			_, err = BindDeploymentAdmissionReceipt(f.ctx, tx, intent, uuid.New(), epoch)
+			require.NoError(t, err)
+			require.NoError(t, MarkDeploymentAdmissionCoreSettled(f.ctx, tx, intent.OrgID, intent.AdmissionID, "succeeded", epoch))
+		})
+	}
+	latest := func() (*cp.NativeAdmissionWatermark, error) {
+		tx, err := f.store.BeginTx(f.ctx, nil)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, tx.Rollback()) }()
+		return LatestNativeAdmissionWatermark(f.ctx, tx, intent.OrgID, intent.ProjectUUID, intent.EnvironmentUUID)
+	}
+	// A job Runner's admission has no Native target.
+	settle(intent, 3)
+	_, err := latest()
+	require.ErrorContains(t, err, "malformed target evidence")
+
+	h := testStateCustodyHandoff(intent.EnvironmentUUID)
+	h.OrgID, h.ProjectUUID = intent.OrgID, intent.ProjectUUID
+	_, err = prepareHandoff(t, f.ctx, f.store, h)
+	require.NoError(t, err)
+	_, err = latest()
+	require.ErrorIs(t, err, ErrEnvironmentBusy)
+	_, err = commitHandoff(t, f.ctx, f.store, h, 4)
+	require.NoError(t, err)
+	watermark, err := latest()
+	require.NoError(t, err)
+	require.Nil(t, watermark, "the first Native admission after a hand-over has no predecessor")
+
+	native := testDeploymentAdmissionIntent()
+	native.OrgID, native.ProjectUUID, native.EnvironmentUUID, native.NativeTarget = intent.OrgID, intent.ProjectUUID, intent.EnvironmentUUID, testNativeTarget()
+	settle(native, 5)
+	watermark, err = latest()
+	require.NoError(t, err)
+	require.Equal(t, &cp.NativeAdmissionWatermark{AdmissionId: native.AdmissionID, Epoch: 5}, watermark)
+}

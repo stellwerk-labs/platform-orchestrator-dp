@@ -22,7 +22,8 @@ func validateAdmissionNativeIntent(receipt *DeploymentAdmissionReceipt) error {
 
 // LatestNativeAdmissionWatermark reads retained admission knowledge, independently
 // of effective state and Deployment retention. Core still proves global bootstrap
-// when no local receipt exists.
+// when no local receipt exists. Admissions before a committed hand-over's epoch
+// belong to the Runner it replaced.
 func LatestNativeAdmissionWatermark(ctx context.Context, tx Tx, org string, project, environment uuid.UUID) (*cp.NativeAdmissionWatermark, error) {
 	if tx == nil || org == "" || project == uuid.Nil || environment == uuid.Nil {
 		return nil, NewErrBadRequest("transaction and exact Native admission scope are required")
@@ -34,10 +35,21 @@ func LatestNativeAdmissionWatermark(ctx context.Context, tx Tx, org string, proj
 	if unresolved {
 		return nil, NewErrConflict("Native admission history has unresolved outcome evidence")
 	}
+	handoff, err := ReadStateCustodyHandoff(ctx, tx, org, environment)
+	if err != nil {
+		return nil, err
+	}
+	var since int64
+	if handoff != nil {
+		if handoff.State == StateCustodyHandoffPrepared {
+			return nil, NewErrCodedConflict(CodeEnvironmentBusy, "the Environment is being handed over to another Runner")
+		}
+		since = handoff.CoreEpoch
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT admission_id,core_epoch,actor_id,request_digest,mode,native_target,native_admission_watermark
  FROM deployment_admission_receipts
- WHERE org_id=$1 AND project_uuid=$2 AND environment_uuid=$3 AND disposition='committed'
- ORDER BY core_epoch DESC LIMIT 2`, org, project, environment)
+ WHERE org_id=$1 AND project_uuid=$2 AND environment_uuid=$3 AND disposition='committed' AND core_epoch>$4
+ ORDER BY core_epoch DESC LIMIT 2`, org, project, environment, since)
 	if err != nil {
 		return nil, err
 	}

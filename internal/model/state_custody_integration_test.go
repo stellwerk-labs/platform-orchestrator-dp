@@ -379,3 +379,107 @@ func TestStateCustodyRefusesMalformedAndDanglingRetainedAuthority(t *testing.T) 
 		})
 	}
 }
+
+// legacyCustodyBase is an upgraded Environment's state head: a stopped
+// Deployment through a job Runner, which records no Native target.
+func legacyCustodyBase(t *testing.T, ctx context.Context, store Databaser, env string, params CreateDeploymentParams) *DeploymentSummary {
+	t.Helper()
+	params.NativeTarget, params.RunnerId = nil, "job-runner"
+	base, err := createCustodyDeployment(t, ctx, store, env, params)
+	require.NoError(t, err)
+	stopCustodyDeployment(t, ctx, store, base.Id, DeploymentStatusSucceeded)
+	return base
+}
+
+func custodyHandoff(params CreateDeploymentParams, anchor uuid.UUID, attested ...uuid.UUID) StateCustodyHandoff {
+	h := testStateCustodyHandoff(params.DeploymentEnvUuid)
+	h.NativeTarget, h.AnchorDeploymentID, h.AttestedDeploymentIDs = *params.NativeTarget, uuid.NullUUID{UUID: anchor, Valid: true}, attested
+	return h
+}
+
+func TestStateCustodyPreparedHandoffFencesEveryDeployment(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	params := custodyParams()
+	base := legacyCustodyBase(t, ctx, store, "prepared", params)
+	_, err := prepareHandoff(t, ctx, store, custodyHandoff(params, base.Id))
+	require.NoError(t, err)
+	legacy := params
+	legacy.NativeTarget, legacy.RunnerId = nil, "job-runner"
+	for name, attempt := range map[string]CreateDeploymentParams{"job Runner": legacy, "Native target": params} {
+		t.Run(name, func(t *testing.T) {
+			before := custodyWriteCounts(t, ctx, store)
+			_, err := createCustodyDeployment(t, ctx, store, "prepared", attempt)
+			require.ErrorIs(t, err, ErrEnvironmentBusy)
+			require.Equal(t, before, custodyWriteCounts(t, ctx, store))
+		})
+	}
+}
+
+func TestStateCustodyCommittedHandoffAdmitsOnlyItsNativeTarget(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	params := custodyParams()
+	base := legacyCustodyBase(t, ctx, store, "committed", params)
+	h := custodyHandoff(params, base.Id)
+	_, err := prepareHandoff(t, ctx, store, h)
+	require.NoError(t, err)
+	_, err = commitHandoff(t, ctx, store, h, 4)
+	require.NoError(t, err)
+	legacy := params
+	legacy.NativeTarget, legacy.RunnerId = nil, "job-runner"
+	other := params
+	otherTarget := *params.NativeTarget
+	otherTarget.RunnerUuid = uuid.New()
+	other.NativeTarget = &otherTarget
+	refused := func(attempt CreateDeploymentParams, message string) {
+		t.Helper()
+		before := custodyWriteCounts(t, ctx, store)
+		_, err := createCustodyDeployment(t, ctx, store, "committed", attempt)
+		require.ErrorContains(t, err, message)
+		require.Equal(t, before, custodyWriteCounts(t, ctx, store))
+	}
+	refused(legacy, "handed over")
+	refused(other, "explicit handoff")
+	for range 2 {
+		// The first Native Deployment starts from the hand-over's anchor, the next from its own head.
+		dep, err := createCustodyDeployment(t, ctx, store, "committed", params)
+		require.NoError(t, err)
+		stopCustodyDeployment(t, ctx, store, dep.Id, DeploymentStatusSucceeded)
+		refused(legacy, "handed over")
+	}
+}
+
+func TestStateCustodyCommittedHandoffExcusesOnlyAttestedWriters(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	for name, attested := range map[string]bool{"attested": true, "unattested": false} {
+		t.Run(name, func(t *testing.T) {
+			params := custodyParams()
+			older := legacyCustodyBase(t, ctx, store, name, params)
+			// Upgraded history: dispatched long ago and never proven stopped.
+			_, err := store.(*databaser).ExecContext(ctx, `UPDATE deployment_dispatch_budgets SET completion_received_at=NULL,first_attempt_at=now()-interval '2 hours',deadline=now()-interval '1 hour' WHERE deployment_id=$1`, older.Id)
+			require.NoError(t, err)
+			base := legacyCustodyBase(t, ctx, store, name, params)
+			h := custodyHandoff(params, base.Id)
+			if attested {
+				h.AttestedDeploymentIDs = []uuid.UUID{older.Id}
+			}
+			_, err = prepareHandoff(t, ctx, store, h)
+			require.NoError(t, err)
+			_, err = commitHandoff(t, ctx, store, h, 4)
+			require.NoError(t, err)
+			_, err = createCustodyDeployment(t, ctx, store, name, params)
+			if attested {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, ErrOutcomeUnreconciled)
+			conflict, _ := IsErrConflict(err)
+			require.Equal(t, older.Id, conflict.DeploymentID.Must())
+		})
+	}
+}

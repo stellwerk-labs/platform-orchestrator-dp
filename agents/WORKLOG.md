@@ -303,3 +303,7 @@ Added `TestNativeAgentAppliesDefaultPipeline` and `make -C integration-tests tes
 ## 2026-12-01: State custody hand-over record (Data Plane, schema 57)
 
 Schema 57 `state_custody_handoffs` and `internal/model/state_custody_handoff.go`: at most one hand-over per Environment, prepared under the Environment lock, committed with Core's admission epoch or discarded while still prepared; a repeated request returns the stored record and any other is refused with `already_handed_over_differently`. The down migration refuses while a record exists. A preceding refactor named the stop-proof and unresolved-receipt queries the hand-over will reuse. Nothing reads the record yet. Validated against a disposable PostgreSQL: the model integration package, unit tests and the CI-pinned lint. See LEARNINGS.md.
+
+## 2026-12-01: Custody checks start at a committed hand-over
+
+`RequireStateCustody`, the stop-proof check and `LatestNativeAdmissionWatermark` read the Environment's hand-over: prepared fences every Deployment, committed admits only its Native target while its anchor is the state head and refuses job Runners for good, attested writers are excused and older receipts ignored. Without a record every check decides as before; the existing tests are unchanged and pass. New model tests cover the fence, the target, the attested writers and the watermark; an API test shows a retained job-Runner plan refused after a hand-over. See DECISIONS.md.

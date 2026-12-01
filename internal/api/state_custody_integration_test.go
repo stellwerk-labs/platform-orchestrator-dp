@@ -3,6 +3,8 @@
 package api
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/google/uuid"
 	cp "github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3/genclient"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/model"
@@ -132,4 +135,60 @@ func TestStateCustodyRaceSealsThePreparedCoreGuardWithoutCreatingADeployment(t *
 	for _, guard := range f.core.guards {
 		require.True(t, guard.settled, "the racing request must seal its own absent guard")
 	}
+}
+
+// commitTestHandoff records a committed hand-over of the fixture's Environment
+// to a Native Runner, as Core's answer to the Data Plane would.
+func commitTestHandoff(t *testing.T, f *queueFixture) {
+	t.Helper()
+	tx, err := f.store.BeginTx(f.ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	anchor, err := model.EffectiveStateDeploymentID(f.ctx, tx, f.core.envUUID)
+	require.NoError(t, err)
+	h, err := model.PrepareStateCustodyHandoff(f.ctx, tx, model.StateCustodyHandoff{
+		OrgID: queueOrg, EnvironmentID: f.core.envUUID, ProjectUUID: f.core.projectUUID, HandoffID: uuid.New(),
+		AnchorDeploymentID: uuid.NullUUID{UUID: anchor, Valid: anchor != uuid.Nil}, FromRunnerID: queueRunner, FromRunnerUUID: uuid.New(),
+		NativeTarget: *nativeTargetFixture(), ActorID: f.actor, Reason: "move to the Native Runner",
+	})
+	require.NoError(t, err)
+	_, err = model.CommitStateCustodyHandoff(f.ctx, tx, queueOrg, f.core.envUUID, h.HandoffID, 1)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit())
+}
+
+func TestStateCustodyHandoffRefusesAnOlderRetainedPlan(t *testing.T) {
+	f := newQueueFixture(t, DeploymentQueueConfig{})
+	f.server.Vault = managedLogVault(t)
+	service := &RetainedPlanService{Server: f.server}
+	f.server.RetainedPlans = service
+	env, err := f.coreClient.GetEnvironmentWithResponse(f.ctx, queueOrg, queueProject, queueEnv)
+	require.NoError(t, err)
+	operation := uuid.New()
+	plan, err := service.CreatePlan(f.ctx, f.actor, RetainedPlanRequest{
+		OrgID: queueOrg, ProjectID: queueProject, EnvID: queueEnv, Environment: *env.JSON200,
+		Manifest: DeploymentManifest{}, Backend: "kubernetes", Tool: "opentofu",
+	}, operation)
+	require.NoError(t, err)
+	// The job Runner delivers the plan, which could be applied now.
+	snapshot, err := json.Marshal(retainedSnapshot{Binding: plan.Binding, OS: "linux", Arch: "amd64", ToolSHA256: strings.Repeat("a", 64),
+		Archive: []byte("private archive"), Review: []byte(`{"planned_values":{"root_module":{}}}`)})
+	require.NoError(t, err)
+	recipient, err := age.ParseX25519Recipient(plan.Recipient)
+	require.NoError(t, err)
+	var encrypted bytes.Buffer
+	writer, err := age.Encrypt(&encrypted, recipient)
+	require.NoError(t, err)
+	_, err = writer.Write(snapshot)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	encoded := base64.StdEncoding.EncodeToString(encrypted.Bytes())
+	require.NoError(t, f.server.ApplyRunnerDeploymentResult(f.ctx, queueOrg, queueRunner, plan.SourceDeploymentID, uuid.NewString(), DeploymentResultsUpdateBody{Status: Success, Outputs: &encoded}))
+
+	commitTestHandoff(t, f)
+	before := f.count(`SELECT count(*) FROM deployments`)
+	_, err = service.ApplyPlan(f.ctx, f.actor, queueOrg, operation, "approval-subject", "apply-key")
+	require.ErrorContains(t, err, "handed over")
+	require.Equal(t, before, f.count(`SELECT count(*) FROM deployments`))
+	require.Zero(t, f.count(`SELECT count(*) FROM deployment_admission_receipts`), "the refusal precedes Core admission")
 }

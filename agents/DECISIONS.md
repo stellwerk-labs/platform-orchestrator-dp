@@ -167,3 +167,11 @@ The rc.3 publisher failed while copying the verified image to the registry, afte
 ## 2026-12-01: The native agent journey lives in this suite and runs the worker on the host
 
 The Data Plane suite builds the Data Plane from source, already has real Core admission and takes every port and name from Make variables. The Runner suite has fixed ports and names, pulls the Data Plane as an image and has no way to give it a signing key or an admission token. The worker is the Runner image's own binary and OpenTofu, copied out of `RUNNER_IMAGE` and started by the test, because its configuration needs the organization and the registration UUID that the test creates. A container would need the same files with another user's permissions and a second copy of the cluster and database addresses. The cost is a Linux host.
+
+## 2026-12-01: Where the Data Plane custody checks start after a hand-over
+
+- A prepared hand-over refuses every new Deployment of its Environment with `environment_busy`: the state is transient, so the queue waits instead of rejecting.
+- A committed hand-over refuses every Deployment without a Native target for good, before the state head is read. That covers retained job-Runner plans, which pin their Runner.
+- While the hand-over's anchor is still the state head, the record's Native target is the custodian; after the first Native Deployment the custody chain continues as before.
+- Earlier writers without stop proof are excused only when the record lists them as attested. Deployment timestamps cannot be ordered against the hand-over's lock, so they do not decide it.
+- The admission watermark ignores receipts up to Core's hand-over epoch, like Core's history check. The unresolved-receipt check still covers the whole history: the hand-over requires it resolved.
