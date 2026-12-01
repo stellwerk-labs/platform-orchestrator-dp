@@ -295,3 +295,7 @@ Advanced the README candidate link and added the v4.5.0-rc.3 notes with the unch
 ## 2026-11-25: Prepare Data Plane v4.5.0-rc.4 metadata
 
 Advanced the README candidate link and added the v4.5.0-rc.4 notes with the unchanged rc.3 body. The code is identical to rc.3.
+
+## 2026-12-01: First end-to-end test of the pipeline path with a native agent
+
+Added `TestNativeAgentAppliesDefaultPipeline` and `make -C integration-tests test-native-agent`. A `native-agent` Runner is registered with the catalogue its own binary exports, a new Environment is created under its rule and an ordinary Deployment without pipeline configuration runs the builtin Apply pipeline on a real `runner rollout` worker. The test asserts the decrypted outputs, the pipeline the Deployment reports, the apply's resource counts and that one result crossed the wire. `bootstrap-admission.py --native-agent` adds the pipeline signing key, the Gateway's mixed profile and a PostgreSQL primary with a synchronous standby. Passed twice in a row with the pinned Runner image and with a Runner built from the next candidate source; the two admission phases still pass with the changed bootstrap. No product code changed. See DECISIONS.md and LEARNINGS.md.

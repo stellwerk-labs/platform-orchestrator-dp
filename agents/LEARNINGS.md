@@ -177,3 +177,7 @@ A dependency seed run qualifies only its verify path. Run the full candidate int
 ## 2026-11-25: A reserved draft occupies the candidate version
 
 The publisher refuses any tag that a draft already reserves. After a failure past the reservation, a job retry needs a separately approved draft recovery; a metadata-only successor needs only fresh ordinary gates.
+
+## 2026-12-01: What the pipeline path needs that a Job does not
+
+A native Deployment is refused until every one of these holds: the Data Plane has `PIPELINE_SIGNING_KEY_FILE` and Core admission, the actor is a real principal, the Environment was created after the Runner rule, and the Runner declares `pipeline.recipe.v1`. The worker refuses a PostgreSQL primary without `synchronous_standby_names`, so its database needs a real standby. Setting that policy as a server argument hangs the image's initialisation; set it from an init script instead.

@@ -16,8 +16,9 @@ tests still require the referenced artifact to be available on the Runner.
 Local builds can use `CP_IMAGE`, `IAM_IMAGE`, and `RUNNER_IMAGE` Make overrides.
 The Data Plane image is built from this worktree. The integration Makefile also
 accepts `COMPOSE_PROJECT_NAME`, `NAME`, `PUBLIC_PORT`, `DATABASE_PORT`, `CP_PORT`,
-`DP_PORT`, `IAM_PORT`, `NATS_PORT`, `NATS_HEALTH_PORT`, and `VAULT_PORT` so local
-acceptance stacks do not collide with user-owned instances.
+`DP_PORT`, `IAM_PORT`, `NATS_PORT`, `NATS_HEALTH_PORT`, `VAULT_PORT`,
+`NATIVE_GATEWAY_PORT`, and `NATIVE_POSTGRES_PORT` so local acceptance stacks do
+not collide with user-owned instances.
 
 After generating `compose.yaml`, source `local-test-env.sh` **from this
 directory**, with the same port variables, before running bounded test batches.
@@ -61,6 +62,16 @@ same `DATABASE_PORT` override; no CP or Runner rebuild is needed.
 - `TestManagedModuleLifecycleExecutionBoundaries` exercises Proposed/prerelease
   selection, restricted lifecycle adoption and Defective Pin protection with
   scoped IAM permissions and exact version confirmations.
+- `TestNativeAgentAppliesDefaultPipeline` (`make test-native-agent`) is the
+  pipeline path end to end: a `native-agent` Runner registration, a new
+  Environment under its rule and an ordinary Deployment without pipeline
+  configuration. The Data Plane signs the builtin Apply pipeline, a real
+  `runner rollout` worker applies it with OpenTofu and delivers one result
+  through the Gateway. The target adds what this path needs to the running
+  stack: Core admission, the pipeline signing key, the Gateway's mixed profile
+  and a PostgreSQL primary with a synchronous standby for the worker. The
+  worker is the Runner image's own binary and OpenTofu, copied out of
+  `RUNNER_IMAGE` and run as a host process, so this target needs a Linux host.
 
 The static-provider destroy fixture retains an older Deployment row briefly
 using a database row lock while inspecting the real CP-triggered destroy. This

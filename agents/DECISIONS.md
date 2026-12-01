@@ -163,3 +163,7 @@ Publish the corrected source as the next candidate. Keep the previous candidate 
 ## 2026-11-25: Forward candidate after a registry publication failure
 
 The rc.3 publisher failed while copying the verified image to the registry, after reserving its draft release. Publish the same tested source as the next candidate. Keep the rc.3 tag, draft, uploaded objects and failed run unchanged.
+
+## 2026-12-01: The native agent journey lives in this suite and runs the worker on the host
+
+The Data Plane suite builds the Data Plane from source, already has real Core admission and takes every port and name from Make variables. The Runner suite has fixed ports and names, pulls the Data Plane as an image and has no way to give it a signing key or an admission token. The worker is the Runner image's own binary and OpenTofu, copied out of `RUNNER_IMAGE` and started by the test, because its configuration needs the organization and the registration UUID that the test creates. A container would need the same files with another user's permissions and a second copy of the cluster and database addresses. The cost is a Linux host.

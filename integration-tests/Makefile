@@ -16,6 +16,8 @@ IAM_PORT ?= 8083
 NATS_PORT ?= 4222
 NATS_HEALTH_PORT ?= 8222
 VAULT_PORT ?= 8200
+NATIVE_GATEWAY_PORT ?= 8084
+NATIVE_POSTGRES_PORT ?= 5433
 export NATS_PORT NATS_HEALTH_PORT VAULT_PORT
 DEFAULT_K8S_RES := platform-orchestrator-runner
 RUNNER_CONFIGURATION := runner_config.json
@@ -53,7 +55,7 @@ compose.yaml: ../score.yaml Makefile compose-mixins.yaml score.provisioners.yaml
 build: compose.yaml
 	docker compose build --pull
 
-TEST_ENV = RUNNER_TEST_KUBE_CONTEXT="$(CLUSTER_NAME)" PUBLIC_PORT="$(PUBLIC_PORT)" DATABASE_PORT="$(DATABASE_PORT)" CP_PORT="$(CP_PORT)" DP_PORT="$(DP_PORT)" IAM_PORT="$(IAM_PORT)"
+TEST_ENV = RUNNER_TEST_KUBE_CONTEXT="$(CLUSTER_NAME)" PUBLIC_PORT="$(PUBLIC_PORT)" DATABASE_PORT="$(DATABASE_PORT)" CP_PORT="$(CP_PORT)" DP_PORT="$(DP_PORT)" IAM_PORT="$(IAM_PORT)" NATIVE_GATEWAY_PORT="$(NATIVE_GATEWAY_PORT)"
 RUN_TESTS = $(TEST_ENV) bash -c 'set -euo pipefail; source ./local-test-env.sh; exec "$$@"' --
 
 .PHONY: test
@@ -84,6 +86,20 @@ test-provider-retirement:
 	$(MAKE) test-environment
 	python3 bootstrap-admission.py --iam-port $(IAM_PORT) --provider-retirement
 	@$(RUN_TESTS) go tool gotestsum --format testname -- -tags=admissionintegration -count=1 ./ -test.timeout $(TEST_TIMEOUT) -test.run '^TestProviderRetirementLifecycle$$' -test.v
+
+# The pipeline path: the Data Plane signs commands and a real `runner rollout`
+# worker with its own synchronously replicated database applies them. The worker
+# is the Runner image's own binary and OpenTofu, run as a process on this Linux host.
+.PHONY: test-native-agent
+test-native-agent:
+	@test -f compose.yaml
+	$(MAKE) test-environment
+	python3 bootstrap-admission.py --iam-port $(IAM_PORT) --native-agent --native-gateway-port $(NATIVE_GATEWAY_PORT) --native-postgres-port $(NATIVE_POSTGRES_PORT)
+	@set -eu; container=$$(docker create "$(RUNNER_TEST_IMAGE)"); trap 'docker rm "$$container" >/dev/null' EXIT INT TERM; \
+	mkdir -p .score-compose/native-agent/bin; \
+	docker cp -q "$$container:/opt/runner/runner" .score-compose/native-agent/bin/runner; \
+	docker cp -q "$$container:/usr/local/bin/tofu" .score-compose/native-agent/bin/tofu
+	@$(RUN_TESTS) go tool gotestsum --format testname -- -tags=nativeagentintegration -count=1 ./ -test.timeout $(TEST_TIMEOUT) -test.run '^TestNativeAgentAppliesDefaultPipeline$$' -test.v
 
 # Exercise the actual Score-to-process boundary before starting the test suite.
 .PHONY: test-environment

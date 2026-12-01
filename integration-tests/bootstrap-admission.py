@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Configure the disposable Compose stack's real IAM-authenticated Core route."""
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
+import secrets
 import subprocess
 import time
 import urllib.error
@@ -46,10 +48,87 @@ def wait_ready(port, path="/health", headers=None):
         time.sleep(0.5)
 
 
+def pipeline_signing_key(root):
+    """Give the Data Plane a signing key and the native agent its verification half."""
+    private, public = root / "signing-key", root / "verification-key"
+    if not private.exists():
+        der = subprocess.check_output(["openssl", "genpkey", "-algorithm", "ed25519", "-outform", "DER"])
+        # Both DER encodings end with the raw 32 bytes; Go's private key is seed followed by public key.
+        verification = subprocess.run(["openssl", "pkey", "-inform", "DER", "-pubout", "-outform", "DER"],
+                                      input=der, check=True, capture_output=True).stdout[-32:]
+        private.write_bytes(base64.b64encode(der[-32:] + verification))
+        public.write_bytes(base64.b64encode(verification))
+    # The containing directory is private; the nonroot DP must read the mount.
+    private.chmod(0o644)
+    return private
+
+
+def add_native_agent(services, root, config, gateway_port, postgres_port):
+    """Add everything the pipeline path needs beyond admission."""
+    databases = [service["image"] for service in config["services"].values() if "postgres" in service.get("image", "")]
+    if not databases:
+        raise RuntimeError("the Score PostgreSQL image is required")
+    credentials = root / "postgres-password"
+    if not credentials.exists():
+        credentials.write_text(secrets.token_hex(24))
+    password = credentials.read_text()
+    (root / "postgres-dsn").write_text(
+        f"host=127.0.0.1 port={postgres_port} user=native password={password} dbname=native sslmode=disable")
+    # Native storage refuses a primary without a mandatory synchronous standby. The
+    # policy starts with the real server, after initialisation has committed alone.
+    initialise = root / "require-standby.sh"
+    initialise.write_text("""echo 'host replication all all scram-sha-256' >> "$PGDATA/pg_hba.conf"
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER SYSTEM SET synchronous_standby_names = 'FIRST 1 (standby)'"
+""")
+    # The image's postgres user sources this mount.
+    initialise.chmod(0o644)
+    # Over TCP only: the image's initialisation server already answers on its socket.
+    ready = {"test": ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "native", "-d", "native"],
+             "interval": "1s", "timeout": "2s", "retries": 60}
+    data_plane = services["platform-orchestrator-dp-platform-orchestrator-dp"]
+    data_plane["environment"]["PIPELINE_SIGNING_KEY_FILE"] = "/run/pipeline/signing-key"
+    signing_key = pipeline_signing_key(root)
+    data_plane["volumes"].append({"type": "bind", "source": str(signing_key.resolve()),
+                                  "target": "/run/pipeline/signing-key", "read_only": True})
+    # One Gateway serves the legacy Jobs and the native agent. That is the documented mixed profile:
+    # it asks the Data Plane before serving a Deployment token. The agent runs on the host and
+    # reaches the Gateway and its database through published ports.
+    services["runner-gateway"] = {
+        "environment": {"RUNNER_GATEWAY_DEPLOYMENT_AUTHORITY_DP_URL":
+                        "http://platform-orchestrator-dp-platform-orchestrator-dp:8080"},
+        "ports": [f"127.0.0.1:{gateway_port}:8080"]}
+    services["native-agent-postgres"] = {
+        "image": databases[0], "healthcheck": ready, "ports": [f"127.0.0.1:{postgres_port}:5432"],
+        "environment": {"POSTGRES_USER": "native", "POSTGRES_DB": "native", "POSTGRES_PASSWORD": password},
+        "volumes": [{"type": "bind", "source": str(initialise.resolve()),
+                     "target": "/docker-entrypoint-initdb.d/require-standby.sh", "read_only": True}]}
+    services["native-agent-postgres-standby"] = {
+        "image": databases[0], "user": "postgres", "healthcheck": ready, "environment": {"PGPASSWORD": password},
+        # Compose interpolates a single dollar itself. PostgreSQL refuses the image's shared mode on
+        # its data directory, and a restarted standby keeps the copy it already has.
+        "entrypoint": ["sh", "-ec", 'chmod 0700 "$$PGDATA"; [ -s "$$PGDATA/PG_VERSION" ] || pg_basebackup -D "$$PGDATA" '
+                       '-R -X stream --checkpoint=fast -d "host=native-agent-postgres user=native application_name=standby"; '
+                       'exec postgres'],
+        "depends_on": {"native-agent-postgres": {"condition": "service_healthy"}}}
+
+
+def wait_synchronous_standby(compose):
+    deadline = time.monotonic() + 60
+    query = "SELECT count(*) FROM pg_stat_replication WHERE sync_state='sync'"
+    while subprocess.check_output(compose + ["exec", "-T", "native-agent-postgres", "psql", "-X", "-tA", "-U", "native",
+                                             "-d", "native", "-c", query], text=True).strip() != "1":
+        if time.monotonic() >= deadline:
+            raise RuntimeError("the native agent database has no synchronous standby")
+        time.sleep(0.5)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--iam-port", type=int, default=8083)
     parser.add_argument("--provider-retirement", action="store_true", help="Activate retirement only on the fully upgraded disposable fixture")
+    parser.add_argument("--native-agent", action="store_true", help="Add pipeline dispatch and the services a native agent needs")
+    parser.add_argument("--native-gateway-port", type=int, default=8084)
+    parser.add_argument("--native-postgres-port", type=int, default=5433)
     args = parser.parse_args()
     os.umask(0o077)
     root = Path(".score-compose/admission")
@@ -125,17 +204,23 @@ http {
     }}
     if args.provider_retirement:
         override["services"]["platform-orchestrator-cp-platform-orchestrator-cp"]["environment"]["PROVIDER_RETIREMENT_ENABLED"] = "true"
+    started = ["admission-gateway", "platform-orchestrator-dp-platform-orchestrator-dp"]
+    if args.native_agent:
+        native = Path(".score-compose/native-agent")
+        native.mkdir(exist_ok=True)
+        add_native_agent(override["services"], native, config, args.native_gateway_port, args.native_postgres_port)
+        started += ["runner-gateway", "native-agent-postgres-standby"]
     override_file = root / "compose.json"
     override_file.write_text(json.dumps(override))
-    subprocess.run(["docker", "compose", "-f", "compose.yaml", "-f", str(override_file),
-                    "up", "--no-build", "-d", "--wait", "admission-gateway",
-                    "platform-orchestrator-dp-platform-orchestrator-dp"], check=True)
+    compose = ["docker", "compose", "-f", "compose.yaml", "-f", str(override_file)]
+    subprocess.run(compose + ["up", "--no-build", "-d", "--wait"] + started, check=True)
+    if args.native_agent:
+        wait_synchronous_standby(compose)
     for name in ["platform-orchestrator-cp-platform-orchestrator-cp",
                  "platform-orchestrator-dp-platform-orchestrator-dp"]:
         wait_ready(config["services"][name]["ports"][0]["published"])
     # The generated proxy resolves upstream addresses when its configuration loads.
-    subprocess.run(["docker", "compose", "-f", "compose.yaml", "-f", str(override_file),
-                    "exec", "-T", router_name, "nginx", "-s", "reload"], check=True)
+    subprocess.run(compose + ["exec", "-T", router_name, "nginx", "-s", "reload"], check=True)
     host = subprocess.check_output(["score-compose", "resources", "get-outputs",
                                     "dns.default#api-dns", "-f", "{{ .host }}"], text=True).strip()
     wait_ready(router["ports"][0]["published"], "/orgs/routing-readiness-probe/projects",
