@@ -67,12 +67,12 @@ func UpdateInstallationMaintenance(ctx context.Context, db Databaser, actor uuid
 	if err := tx.QueryRowContext(ctx, `SELECT revision,job_runners_retired FROM installation_maintenance WHERE singleton FOR UPDATE`).Scan(&current, &retired); err != nil {
 		return InstallationMaintenance{}, err
 	}
+	if current != revision {
+		return InstallationMaintenance{}, ErrSettingsRevision
+	}
 	// Retirement is one-way: job Runner workloads may be gone once it is set.
 	if retired && change.JobRunnersRetired != nil && !*change.JobRunnersRetired {
 		return InstallationMaintenance{}, ErrJobRunnerRetirementIrreversible
-	}
-	if current != revision {
-		return InstallationMaintenance{}, ErrSettingsRevision
 	}
 	var enabled bool
 	if err := tx.QueryRowContext(ctx, `UPDATE installation_maintenance SET enabled=COALESCE($1,enabled),job_runners_retired=COALESCE($2,job_runners_retired),

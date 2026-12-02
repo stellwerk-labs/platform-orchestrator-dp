@@ -120,6 +120,8 @@ func TestJobRunnerRetirementIsOneWay(t *testing.T) {
 	require.True(t, audited)
 	require.Equal(t, operator, changedBy)
 
+	_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(false)})
+	require.ErrorIs(t, err, ErrSettingsRevision, "a stale revision is refused first")
 	_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 2, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(false)})
 	require.ErrorIs(t, err, ErrJobRunnerRetirementIrreversible)
 	state, err := ReadInstallationMaintenance(f.ctx, f.store)
