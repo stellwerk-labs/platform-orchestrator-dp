@@ -106,6 +106,10 @@ job_runner_retirement_irreversible`. A body may change `enabled`,
 `job_runners_retired` or both; every write advances the shared revision.
 `job_runner_deployments` counts the executing Deployments without a native
 target. Schema 58's down migration refuses while job Runners are retired.
+Once retired, every new Deployment on a job Runner is refused with `409
+job_runner_retired`, under the same row lock as maintenance: a queued request
+is rejected with that reason when it is promoted, and an Environment destroy
+ends in `delete_failed`. Deployments created before the switch finish.
 
 All Data Plane replicas must be upgraded before relying on the gate. Its
 singleton row is shared by those replicas and survives restarts. Use the matching

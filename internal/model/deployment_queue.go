@@ -295,7 +295,7 @@ func EnqueueDeployment(ctx context.Context, tx Tx, request NewDeploymentQueueIte
 			return nil, false, err
 		}
 	}
-	if err := requireDeploymentAcceptance(ctx, tx, uuid.Nil, request.OrgID, request.ProjectID, request.EnvID, request.EnvironmentUUID, request.CreatedBy, request.Mode); err != nil {
+	if err := requireDeploymentAcceptance(ctx, tx, uuid.Nil, request.OrgID, request.ProjectID, request.EnvID, request.EnvironmentUUID, request.CreatedBy, request.Mode, ""); err != nil {
 		return nil, false, err
 	}
 	var stateHead uuid.NullUUID

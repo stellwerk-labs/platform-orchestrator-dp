@@ -1621,8 +1621,8 @@ type DeploymentQueueItem struct {
 	ProjectId string `json:"project_id"`
 
 	// ReasonCode Why the item was cancelled, expired or rejected, for example `cancelled`, `expired`, `environment_deleting`,
-	// `outcome_unreconciled`, `deployment_base_changed`, `previous_deployment_failed`, `pin_protection` or
-	// `actor_forbidden`.
+	// `outcome_unreconciled`, `deployment_base_changed`, `job_runner_retired`, `previous_deployment_failed`,
+	// `pin_protection` or `actor_forbidden`.
 	ReasonCode *string `json:"reason_code,omitempty"`
 
 	// ReasonDeploymentId The Deployment the reason refers to: for `previous_deployment_failed` the failed Deployment the item waited
@@ -2979,8 +2979,9 @@ type ClientInterface interface {
 	// diff may still change.
 	//
 	// Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-	// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+	// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+	// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3003,8 +3004,9 @@ type ClientInterface interface {
 	// diff may still change.
 	//
 	// Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-	// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+	// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+	// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3238,8 +3240,9 @@ type ClientInterface interface {
 	// diff may still change.
 	//
 	// Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-	// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+	// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+	// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3262,8 +3265,9 @@ type ClientInterface interface {
 	// diff may still change.
 	//
 	// Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-	// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+	// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+	// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3654,8 +3658,9 @@ func (c *Client) ListDeployments(ctx context.Context, orgId OrgIdPathParam, para
 // diff may still change.
 //
 // Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3688,8 +3693,9 @@ func (c *Client) CreateDeploymentWithBody(ctx context.Context, orgId OrgIdPathPa
 // diff may still change.
 //
 // Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -4193,8 +4199,9 @@ func (c *Client) UpdateMetadataKey(ctx context.Context, orgId OrgIdPathParam, me
 // diff may still change.
 //
 // Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -4227,8 +4234,9 @@ func (c *Client) CreateModuleTestDeploymentWithBody(ctx context.Context, orgId O
 // diff may still change.
 //
 // Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7388,8 +7396,9 @@ type ClientWithResponsesInterface interface {
 	// diff may still change.
 	//
 	// Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-	// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+	// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+	// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7412,8 +7421,9 @@ type ClientWithResponsesInterface interface {
 	// diff may still change.
 	//
 	// Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-	// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+	// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+	// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7675,8 +7685,9 @@ type ClientWithResponsesInterface interface {
 	// diff may still change.
 	//
 	// Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-	// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+	// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+	// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7699,8 +7710,9 @@ type ClientWithResponsesInterface interface {
 	// diff may still change.
 	//
 	// Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-	// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+	// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+	// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+	// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10616,8 +10628,9 @@ func (c *ClientWithResponses) ListDeploymentsWithResponse(ctx context.Context, o
 // diff may still change.
 //
 // Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -10646,8 +10659,9 @@ func (c *ClientWithResponses) CreateDeploymentWithBodyWithResponse(ctx context.C
 // diff may still change.
 //
 // Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11071,8 +11085,9 @@ func (c *ClientWithResponses) UpdateMetadataKeyWithResponse(ctx context.Context,
 // diff may still change.
 //
 // Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11101,8 +11116,9 @@ func (c *ClientWithResponses) CreateModuleTestDeploymentWithBodyWithResponse(ctx
 // diff may still change.
 //
 // Conflicts carry a stable error code: `environment_busy`, `deployment_queue_full`, `outcome_unreconciled` (a failed
-// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting` and
-// `deployment_base_changed`. Other conflicts keep the code `HTTP-409`.
+// plugin-dispatched Deployment awaits acknowledgement of its outcome), `environment_deleting`,
+// `deployment_base_changed` and `job_runner_retired` (job Runners are retired and the Environment still uses one;
+// hand it over to a native agent). Other conflicts keep the code `HTTP-409`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

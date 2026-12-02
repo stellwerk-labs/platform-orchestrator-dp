@@ -59,7 +59,7 @@ func TestMaintenanceEnableWaitsForEarlierAcceptanceAndFencesLaterAcceptance(t *t
 	tx, err := f.store.BeginTx(f.ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
-	require.NoError(t, requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy))
+	require.NoError(t, requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy, "runner"))
 	result := make(chan error, 1)
 	go func() {
 		_, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{Enabled: ref.Ref(true)})
@@ -163,4 +163,30 @@ func TestMaintenanceCountsJobRunnerDeployments(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 2, state.Executing)
 	require.EqualValues(t, 1, state.JobRunnerDeployments)
+}
+
+func TestRetiredJobRunnersRejectEveryNewDeploymentMode(t *testing.T) {
+	f := newQueueModelFixture(t)
+	item, _, err := f.enqueue(t, nil)
+	require.NoError(t, err)
+	_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(true)})
+	require.NoError(t, err)
+	for _, mode := range []DeploymentMode{DeploymentModeDeploy, DeploymentModeRollback, DeploymentModeDeployPlan, DeploymentModeRollbackPlan, DeploymentModeDestroy, DeploymentModeObservation} {
+		_, err := f.create(t, mode, nil)
+		require.ErrorIs(t, err, ErrJobRunnerRetired, string(mode))
+	}
+	_, err = f.create(t, DeploymentModeDeploy, func(p *CreateDeploymentParams) { p.QueueItemID = opt.Of(item.ID); p.CreatedBy = item.CreatedBy })
+	require.ErrorIs(t, err, ErrJobRunnerRetired, "a queued request gets no exemption")
+	require.ErrorContains(t, err, "Runner 'runner' is a job Runner")
+	require.ErrorContains(t, err, "POST /orgs/queue-org/projects/p/envs/e/hand-over-runner (octl environments hand-over-runner p e --runner <agent>)")
+}
+
+func TestRetiredJobRunnersKeepNativeDeployments(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	_, err := UpdateInstallationMaintenance(ctx, store, uuid.New(), 1, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(true)})
+	require.NoError(t, err)
+	_, err = createCustodyDeployment(t, ctx, store, "native", custodyParams())
+	require.NoError(t, err)
 }

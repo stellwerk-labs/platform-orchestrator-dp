@@ -26,12 +26,14 @@ const (
 	CodeEnvironmentDeleting   = "environment_deleting"
 	CodeDeploymentQueueFull   = "deployment_queue_full"
 	CodeDeploymentBaseChanged = "deployment_base_changed"
+	CodeJobRunnerRetired      = "job_runner_retired"
 )
 
 // Sentinels for errors.Is. A coded conflict matches its sentinel whatever its message.
 var (
 	ErrEnvironmentBusy     = ErrConflict{Code: CodeEnvironmentBusy}
 	ErrOutcomeUnreconciled = ErrConflict{Code: CodeOutcomeUnreconciled}
+	ErrJobRunnerRetired    = ErrConflict{Code: CodeJobRunnerRetired}
 )
 
 // NewErrCodedConflict constructs a conflict that carries a stable code.

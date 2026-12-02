@@ -262,7 +262,11 @@ func (d *databaser) CreateDeployment(ctx context.Context, tx Tx, orgId, projectI
 	if err := RequireStateCustody(ctx, tx, orgId, projectId, envId, params.DeploymentEnvUuid, params.RunnerId, params.NativeTarget); err != nil {
 		return nil, err
 	}
-	if err := requireDeploymentAcceptance(ctx, tx, params.QueueItemID.Or(uuid.Nil), orgId, projectId, envId, params.DeploymentEnvUuid, params.CreatedBy, params.Mode); err != nil {
+	jobRunner := params.RunnerId
+	if params.NativeTarget != nil {
+		jobRunner = ""
+	}
+	if err := requireDeploymentAcceptance(ctx, tx, params.QueueItemID.Or(uuid.Nil), orgId, projectId, envId, params.DeploymentEnvUuid, params.CreatedBy, params.Mode, jobRunner); err != nil {
 		return nil, err
 	}
 	if RequiresEnvironmentLease(params.Mode) {
