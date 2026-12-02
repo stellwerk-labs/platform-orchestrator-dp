@@ -253,7 +253,9 @@ From then on, every Runner type except `native-agent` is retired:
 
 The switch cannot be undone: `{"job_runners_retired": false}` answers `409
 job_runner_retirement_irreversible`, and schema 58's down migration refuses
-while it is set.
+while it is set. A retired installation therefore cannot roll the Data Plane
+back to a release before schema 58: that binary refuses the newer schema, and
+the schema cannot go back.
 
 Schema 57's down migration refuses while any hand-over exists. The path needs a
 public route to the Data Plane (`score.yaml`), next to its other routes.
