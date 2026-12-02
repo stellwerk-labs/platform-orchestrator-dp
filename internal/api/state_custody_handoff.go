@@ -26,8 +26,9 @@ import (
 var custodyHandoffNamespace = uuid.MustParse("e3293f65-dec5-4b48-afa2-e6741444a891")
 
 // handoffUnavailable answers when Core could not be asked and nothing is prepared.
-func handoffUnavailable(message string) error {
-	return &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "deployment_admission_unavailable", Message: message}
+func handoffUnavailable() error {
+	return &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "deployment_admission_unavailable",
+		Message: "Deployment admission is unavailable; retry after recovery"}
 }
 
 // handoffOutcomeUnknown answers when the hand-over h is prepared, so the
@@ -53,7 +54,7 @@ func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOver
 		return nil, err
 	}
 	if s.DeploymentAdmissions == nil {
-		return nil, handoffUnavailable("Deployment admission is unavailable; retry after recovery")
+		return nil, handoffUnavailable()
 	}
 	env, err := s.handoffEnvironment(ctx, request.OrgId, request.ProjectId, request.EnvId)
 	if e, ok := model.IsErrNotFound(err); ok {
@@ -274,7 +275,7 @@ func (s *Server) checkHandoffWithCore(ctx context.Context, h model.StateCustodyH
 	case err != nil && h.State == model.StateCustodyHandoffPrepared:
 		return nil, handoffOutcomeUnknown(h)
 	case err != nil:
-		return nil, handoffUnavailable("Deployment admission is unavailable; retry after recovery")
+		return nil, handoffUnavailable()
 	}
 	if len(blockers) > 0 {
 		return handoffRefusal(blockers), nil
