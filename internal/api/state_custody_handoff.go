@@ -45,7 +45,7 @@ func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOver
 	if s.DeploymentAdmissions == nil {
 		return nil, handoffUnavailable("Deployment admission is unavailable; retry after recovery")
 	}
-	env, err := s.handoffEnvironment(ctx, request)
+	env, err := s.handoffEnvironment(ctx, request.OrgId, request.ProjectId, request.EnvId)
 	if e, ok := model.IsErrNotFound(err); ok {
 		return HandOverEnvironmentRunner404JSONResponse{N404NotFoundJSONResponse: Generate404FromModelErr(e)}, nil
 	}
@@ -142,8 +142,8 @@ func (s *Server) handoffActor(ctx context.Context, org string) (uuid.UUID, error
 	return actor, s.checkOrgAuthorization(ctx, actor, org, PermissionRunnerWrite)
 }
 
-func (s *Server) handoffEnvironment(ctx context.Context, request HandOverEnvironmentRunnerRequestObject) (*cp.Environment, error) {
-	response, err := s.ControlPlaneClient.GetEnvironmentWithResponse(ctx, request.OrgId, request.ProjectId, request.EnvId)
+func (s *Server) handoffEnvironment(ctx context.Context, org, project, environment string) (*cp.Environment, error) {
+	response, err := s.ControlPlaneClient.GetEnvironmentWithResponse(ctx, org, project, environment)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get environment")
 	}
