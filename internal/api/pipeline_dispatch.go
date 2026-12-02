@@ -1,18 +1,20 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -100,13 +102,42 @@ func NewPipelineDispatcher(server *Server, publisher hmessaging.Publisher, keyFi
 	if err != nil {
 		return nil, err
 	}
-	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
+	key, err := parsePipelineSigningKey(data)
+	if err != nil {
+		return nil, err
+	}
 	digestBytes, digestErr := hex.DecodeString(digest)
-	if err != nil || len(key) != ed25519.PrivateKeySize || digestErr != nil ||
-		(digest == "" && server.RunnerRollouts != nil) || (digest != "" && len(digestBytes) != sha256.Size) {
+	if digestErr != nil || (digest == "" && server.RunnerRollouts != nil) || (digest != "" && len(digestBytes) != sha256.Size) {
 		return nil, errors.New("invalid canonical pipeline signing configuration")
 	}
 	return &PipelineDispatcher{Server: server, Publisher: publisher, Key: key, ToolsDigest: digest, MetadataKey: metadata}, nil
+}
+
+// parsePipelineSigningKey reads the Ed25519 key that signs pipeline commands
+// in either accepted format: a PKCS#8 PEM private key, which Helm's
+// genPrivateKey "ed25519" writes, or the base64 of its seed and public key.
+func parsePipelineSigningKey(data []byte) (ed25519.PrivateKey, error) {
+	content := bytes.TrimSpace(data)
+	if !bytes.HasPrefix(content, []byte("-----BEGIN ")) {
+		key, err := base64.StdEncoding.DecodeString(string(content))
+		if err != nil || len(key) != ed25519.PrivateKeySize {
+			return nil, errors.New("the pipeline signing key is neither a PKCS#8 PEM Ed25519 private key nor the base64 of a 64-byte Ed25519 seed and public key")
+		}
+		return key, nil
+	}
+	block, rest := pem.Decode(content)
+	if block == nil || block.Type != "PRIVATE KEY" || len(rest) > 0 {
+		return nil, errors.New("the pipeline signing key PEM must hold exactly one PKCS#8 PRIVATE KEY block")
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("the pipeline signing key PEM is not PKCS#8: %w", err)
+	}
+	key, ok := parsed.(ed25519.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("the pipeline signing key PEM holds a %T, not an Ed25519 key", parsed)
+	}
+	return key, nil
 }
 
 func (p *PipelineDispatcher) Dispatch(ctx context.Context, dep *model.DeploymentSummary) error {

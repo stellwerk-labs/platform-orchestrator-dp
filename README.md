@@ -70,6 +70,26 @@ Runtime configuration is defined in
 is in [`openapi/spec.yaml`](./openapi/spec.yaml); the service also exposes
 `GET /alive` for liveness and `GET /health` for readiness.
 
+### Pipeline signing key
+
+`PIPELINE_SIGNING_KEY_FILE` names the Ed25519 private key that signs every
+pipeline command; native agents verify the signature. The file holds one of:
+
+- a PKCS#8 PEM private key, one `-----BEGIN PRIVATE KEY-----` block and
+  nothing else, as Helm's `genPrivateKey "ed25519"` and `openssl genpkey
+  -algorithm ed25519` write it;
+- the standard base64 of the key's 64 bytes, the 32-byte seed followed by the
+  32-byte public key.
+
+The format is detected from the content; surrounding whitespace is ignored.
+Anything else, including a PEM of another key type or a public key, stops the
+Data Plane at start-up. A native agent's `public_key_file` holds the base64 of
+the raw 32-byte public key. Derive it from the PEM with:
+
+```shell
+openssl pkey -in signing-key.pem -pubout -outform DER | tail -c 32 | base64
+```
+
 Platform Orchestrator remains the product name. Existing service names, Score
 resource names, API fields, and runtime identifiers therefore retain
 `platform-orchestrator` names. They are product or compatibility surfaces, not

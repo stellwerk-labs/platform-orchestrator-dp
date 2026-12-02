@@ -3,10 +3,13 @@ package api
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"os"
 	"strings"
 	"testing"
@@ -130,6 +133,42 @@ func TestNativeObservationCommandCannotCarryDeploymentPipelineEffects(t *testing
 	require.Nil(t, command.SourcePlan)
 	require.Empty(t, command.Request.MetadataKey)
 	require.Empty(t, command.Request.EncryptedOutputsRecipient)
+}
+
+func TestPipelineSigningKeyAcceptsPKCS8PEMAndTheBase64Form(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(private)
+	require.NoError(t, err)
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	rsaPKCS8, err := x509.MarshalPKCS8PrivateKey(rsaKey)
+	require.NoError(t, err)
+	dispatcher := func(content []byte) (*PipelineDispatcher, error) {
+		file := t.TempDir() + "/signing-key"
+		require.NoError(t, os.WriteFile(file, content, 0o600))
+		return NewPipelineDispatcher(&Server{}, nil, file, "", "")
+	}
+	message := []byte("pipeline command")
+	for name, content := range map[string][]byte{
+		"pkcs8 pem": pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}),
+		"base64":    []byte(base64.StdEncoding.EncodeToString(private) + "\n"),
+	} {
+		signer, err := dispatcher(content)
+		require.NoError(t, err, name)
+		require.True(t, ed25519.Verify(public, message, ed25519.Sign(signer.Key, message)), name)
+	}
+	for name, content := range map[string][]byte{
+		"rsa pem":    pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: rsaPKCS8}),
+		"public pem": pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pkcs8}),
+		"garbage":    []byte("not a key"),
+		"text first": append([]byte("key:\n"), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})...),
+		"short seed": []byte(base64.StdEncoding.EncodeToString(private.Seed())),
+		"two in one": append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})...),
+	} {
+		_, err := dispatcher(content)
+		require.ErrorContains(t, err, "pipeline signing key", name)
+	}
 }
 
 func TestPipelineDispatcherRequiresDigestOnlyForConfiguredLegacyAdapter(t *testing.T) {
