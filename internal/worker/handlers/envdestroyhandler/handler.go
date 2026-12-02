@@ -193,12 +193,11 @@ func (h *EnvDestroyHandler) handleInner(ctx context.Context, logger *zap.Logger,
 
 	logger.Info("launching destroy deployment")
 	// TODO: implement encrypted logs logic also on destroy
-	// Redeliveries of one destroy share its admission identity. A hand-over after
-	// a refused destroy changes the Runner, and the retry is another request.
-	attempt := h.admissions.NewAttempt(
-		orgId, ref.DerefOr(env.ProjectUuid, uuid.Nil), env.Uuid, userid.InternalSystemUuid, model.DeploymentModeDestroy,
-		dep.Id.String()+"/"+ref.DerefOr(env.RunnerId, ""),
-	)
+	attempt, err := h.destroyAdmission(ctx, orgId, env, dep.Id)
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
 	newDep, messages, _, err := api.CreateDeploymentWithOptions(
 		ctx, logger, userid.InternalSystemUuid, orgId, projectId, envId, env, model.DeploymentModeDestroy, opt.Empty[uuid.UUID](),
 		api.DeploymentManifest{Workloads: map[string]api.DeploymentManifestWorkload{}}, nil, nil, nil, false, nil,
@@ -267,6 +266,40 @@ func (h *EnvDestroyHandler) cancelQueuedDeployments(ctx context.Context, logger 
 		logger.Info("cancelled queued deployments of the deleting environment", zap.Int64("count", count))
 	}
 	return nil
+}
+
+// destroyAdmission is the admission of the Environment's destroy from base.
+// Redeliveries share its identity. A refused attempt is sealed absent, which
+// records that it never created a Deployment and can never be admitted, so the
+// retry takes the next generation of the identity. Only a sealed generation is
+// skipped, and Core admits one unsettled destroy per Environment at a time, so
+// two destroys cannot both be admitted. The first generation keeps the identity
+// earlier versions derived. The lookup ends before the attempt prepares its
+// receipt, which takes the same lock in a transaction of its own.
+func (h *EnvDestroyHandler) destroyAdmission(ctx context.Context, orgId string, env platformorchestratorcp.Environment, base uuid.UUID) (*api.OrdinaryDeploymentAdmissionAttempt, error) {
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	key := base.String()
+	for generation := 1; ; generation++ {
+		attempt := h.admissions.NewAttempt(orgId, ref.DerefOr(env.ProjectUuid, uuid.Nil), env.Uuid, userid.InternalSystemUuid, model.DeploymentModeDestroy, key)
+		if attempt == nil {
+			return nil, nil
+		}
+		receipt, err := model.GetDeploymentAdmissionReceipt(ctx, tx, orgId, attempt.AdmissionID)
+		if _, missing := model.IsErrNotFound(err); missing {
+			return attempt, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if receipt.Disposition != "absent" {
+			return attempt, nil
+		}
+		key = fmt.Sprintf("%s/%d", base, generation)
+	}
 }
 
 func (h *EnvDestroyHandler) isEnvironmentDestroyed(ctx context.Context, tx model.Tx, logger *zap.Logger, orgId, projectId, envId string) (bool, model.DeploymentSummary, error) {
