@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,6 +58,19 @@ type StateCustodyHandoff struct {
 
 const stateCustodyHandoffColumns = `environment_id,org_id,project_uuid,handoff_id,state,anchor_deployment_id,from_runner_id,from_runner_uuid,
  native_target,attested_deployment_ids,actor_id,reason,COALESCE(core_epoch,0),created_at`
+
+// Fence refuses every new Deployment while h is prepared. It names the target
+// Runner, so anyone can repeat the hand-over to finish it.
+func (h StateCustodyHandoff) Fence() ErrConflict {
+	return NewErrCodedConflict(CodeEnvironmentBusy,
+		fmt.Sprintf("the Environment is being handed over to Runner '%s'; repeat that hand-over to finish it", h.NativeTarget.RunnerId))
+}
+
+// RefuseAnother refuses a hand-over request while the Environment has h. It
+// names the Runner a repetition of h must name.
+func (h StateCustodyHandoff) RefuseAnother() ErrConflict {
+	return NewErrCodedConflict(CodeHandoffDifferent, fmt.Sprintf("the Environment already has a hand-over to Runner '%s'", h.NativeTarget.RunnerId))
+}
 
 // sameRequest compares what h asks Core for with other: the hand-over, both
 // Runners, the actor and the reason.
@@ -115,7 +129,7 @@ func PrepareStateCustodyHandoff(ctx context.Context, tx Tx, project, env string,
 		return nil, nil, err
 	}
 	if stored != nil && stored.HandoffID != h.HandoffID {
-		return nil, nil, NewErrCodedConflict(CodeHandoffDifferent, "the Environment already has a hand-over to another Runner")
+		return nil, nil, stored.RefuseAnother()
 	}
 	if stored != nil {
 		return stored, nil, nil

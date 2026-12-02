@@ -91,6 +91,29 @@ Data Plane record. Neither side admits a writer in that state: Core refuses job
 Runners and the Data Plane refuses the agent. Every new hand-over is refused
 too, because Core's current Runner is now the target. Repair it as below.
 
+## Finishing or aborting a prepared hand-over
+
+While a hand-over is prepared, every Deployment of the Environment is refused
+with `environment_busy`, and the refusal names the target Runner. Anyone with
+`runner_write` finishes it by repeating the hand-over with that `runner_id`; a
+hand-over request naming another Runner is refused with
+`already_handed_over_differently`, which names it too.
+
+To abort a hand-over Core has not committed, make Core refuse it, for example
+by pointing the Runner rules away from the target, and repeat it: Core's
+refusal removes the prepared record. If Core cannot answer for good, confirm in
+Core's database that `environment_custody_handoffs` has no row for the
+Environment, then remove the prepared record. The first lock waits for a
+running attempt, the second for a Deployment being created:
+
+```sql
+BEGIN;
+SELECT pg_advisory_xact_lock(hashtextextended('state-custody-handoff-attempt:<environment uuid>', 0));
+SELECT pg_advisory_xact_lock(hashtextextended('deployment-environment:<environment uuid>', 0));
+DELETE FROM state_custody_handoffs WHERE environment_id = '<environment uuid>' AND state = 'prepared';
+COMMIT;
+```
+
 ## Repair: Core committed, the Data Plane has no record
 
 Confirm that Core has the hand-over and the Data Plane has none, then copy

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/stellwerk-labs/golib/hmessaging"
@@ -31,10 +32,10 @@ func RequireStateCustody(ctx context.Context, tx Tx, org, project, env string, e
 		return err
 	}
 	if handoff != nil && handoff.State == StateCustodyHandoffPrepared {
-		return NewErrCodedConflict(CodeEnvironmentBusy, "the Environment is being handed over to another Runner")
+		return handoff.Fence()
 	}
 	if handoff != nil && selected == nil {
-		return NewErrConflict("the Environment was handed over to a Native Runner; a job Runner can no longer write its state")
+		return NewErrConflict(fmt.Sprintf("the Environment was handed over to Native Runner '%s'; a job Runner can no longer write its state", handoff.NativeTarget.RunnerId))
 	}
 	var matches int
 	var id uuid.UUID

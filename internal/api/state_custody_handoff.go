@@ -93,7 +93,7 @@ func (s *Server) attemptHandoff(ctx context.Context, request HandOverEnvironment
 	if err == nil && stored == nil {
 		stored, blockers, err = s.prepareHandoff(ctx, request, env, body, actor, dryRun)
 	} else if err == nil && stored.NativeTarget.RunnerId != body.RunnerId {
-		err = model.NewErrCodedConflict(model.CodeHandoffDifferent, "the Environment already has a hand-over to another Runner")
+		err = stored.RefuseAnother()
 	}
 	if err != nil {
 		return nil, err

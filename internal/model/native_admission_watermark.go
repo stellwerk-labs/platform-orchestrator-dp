@@ -42,7 +42,7 @@ func LatestNativeAdmissionWatermark(ctx context.Context, tx Tx, org string, proj
 	var since int64
 	if handoff != nil {
 		if handoff.State == StateCustodyHandoffPrepared {
-			return nil, NewErrCodedConflict(CodeEnvironmentBusy, "the Environment is being handed over to another Runner")
+			return nil, handoff.Fence()
 		}
 		since = handoff.CoreEpoch
 	}

@@ -267,7 +267,9 @@ func TestHandOverEnvironmentRunnerCommitsOnceAndReplays(t *testing.T) {
 	other := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"reason": "another operator"}), uuid.New()), http.StatusOK)
 	require.True(t, other.Replayed)
 	require.Equal(t, f.actor, other.ActorId, "the record keeps the actor who handed over")
-	require.Equal(t, []string{model.CodeHandoffDifferent}, decodeHandoffRefusal(t, f.handOver(handoffBody(map[string]any{"runner_id": "missing"}), f.actor)))
+	different := f.handOver(handoffBody(map[string]any{"runner_id": "missing"}), f.actor)
+	require.Equal(t, []string{model.CodeHandoffDifferent}, decodeHandoffRefusal(t, different))
+	require.Contains(t, different.Body.String(), "Runner 'native_pool'", "the refusal names the Runner of the existing hand-over")
 	f.requireError(f.deploy(queueBody(nil)), http.StatusConflict, "HTTP-409")
 }
 

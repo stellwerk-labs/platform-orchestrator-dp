@@ -411,6 +411,7 @@ func TestStateCustodyPreparedHandoffFencesEveryDeployment(t *testing.T) {
 			before := custodyWriteCounts(t, ctx, store)
 			_, err := createCustodyDeployment(t, ctx, store, "prepared", attempt)
 			require.ErrorIs(t, err, ErrEnvironmentBusy)
+			require.ErrorContains(t, err, "Runner '"+params.NativeTarget.RunnerId+"'", "the fence names the Runner to repeat the hand-over with")
 			require.Equal(t, before, custodyWriteCounts(t, ctx, store))
 		})
 	}
