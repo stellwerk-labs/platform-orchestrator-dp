@@ -301,23 +301,11 @@ func TestHandOverEnvironmentRunnerCommitsOnceAndReplays(t *testing.T) {
 
 func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
-	dryRun := handoffBody(map[string]any{"dry_run": true})
-	core.set(func(c *handoffCore) { c.unavailable = true })
-	f.requireError(f.handOver(dryRun, f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
 	core.set(func(c *handoffCore) { c.loseAnswer = true })
 	unknown := f.handOver(handoffBody(nil), f.actor)
 	f.requireError(unknown, http.StatusServiceUnavailable, "handoff_outcome_unknown")
 	require.Contains(t, unknown.Body.String(), "Runner 'native_pool'")
 	require.Equal(t, model.StateCustodyHandoffPrepared, f.handoffState(), "Core may have committed, so the Environment stays fenced")
-	core.set(func(c *handoffCore) { c.unavailable = true })
-	f.requireError(f.handOver(dryRun, f.actor), http.StatusServiceUnavailable, "handoff_outcome_unknown")
-	// A dry run shows the fence instead of a clean pass.
-	fenced := decodeHandoff(t, f.handOver(dryRun, f.actor), http.StatusOK)
-	require.True(t, fenced.DryRun)
-	prepared := EnvironmentHandoffStatePrepared
-	require.Equal(t, &prepared, fenced.State)
-	require.NotNil(t, fenced.CreatedAt)
-	require.Nil(t, fenced.CoreEpoch)
 	before := f.count(`SELECT count(*) FROM deployments`)
 	f.mustQueue(f.deploy(queueBody(nil)))
 	require.Equal(t, before, f.count(`SELECT count(*) FROM deployments`), "a Deployment requested meanwhile only waits")
@@ -330,6 +318,25 @@ func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T
 	require.Equal(t, core.committedEpoch(handoff.HandoffId), handoff.CoreEpoch, "the retry commits Core's replayed epoch")
 	require.Equal(t, f.actor, handoff.ActorId)
 	require.Equal(t, "move to the Native Runner", handoff.Reason, "the retry's own reason is ignored")
+}
+
+func TestHandOverEnvironmentRunnerDryRunShowsAPreparedHandover(t *testing.T) {
+	f, core, _ := newHandoffFixture(t)
+	dryRun := handoffBody(map[string]any{"dry_run": true})
+	core.set(func(c *handoffCore) { c.unavailable = true })
+	f.requireError(f.handOver(dryRun, f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
+	core.set(func(c *handoffCore) { c.unavailable = true })
+	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "handoff_outcome_unknown")
+
+	core.set(func(c *handoffCore) { c.unavailable = true })
+	f.requireError(f.handOver(dryRun, f.actor), http.StatusServiceUnavailable, "handoff_outcome_unknown")
+	// A dry run shows the fence instead of a clean pass.
+	fenced := decodeHandoff(t, f.handOver(dryRun, f.actor), http.StatusOK)
+	require.True(t, fenced.DryRun)
+	prepared := EnvironmentHandoffStatePrepared
+	require.Equal(t, &prepared, fenced.State)
+	require.NotNil(t, fenced.CreatedAt)
+	require.Nil(t, fenced.CoreEpoch)
 }
 
 func TestHandOverEnvironmentRunnerRunsOneAttemptAtATime(t *testing.T) {
@@ -349,7 +356,7 @@ func TestHandOverEnvironmentRunnerRunsOneAttemptAtATime(t *testing.T) {
 	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoffState())
 }
 
-func TestHandOverEnvironmentRunnerKeepsTheFenceWhenItCannotRecordCoresCommit(t *testing.T) {
+func TestHandOverEnvironmentRunnerAnswersOutcomeUnknownWhenItCannotRecordCoresCommit(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
 	wait, release := core.holdNextCommit(t)
 	answer := make(chan *httptest.ResponseRecorder, 1)
@@ -402,7 +409,7 @@ func TestHandOverEnvironmentRunnerListsEveryBlockerOnBothSides(t *testing.T) {
 	require.True(t, *core.calls()[0].DryRun, "Core only checks while the Data Plane refuses")
 }
 
-func TestHandOverEnvironmentRunnerNamesTheRemedyOfEachUnprovenStop(t *testing.T) {
+func TestHandOverEnvironmentRunnerTellsAFenceFromAnUnprovenStop(t *testing.T) {
 	f, _, _ := newHandoffFixture(t)
 	plugin := f.mustDeploy(queueBody(nil))
 	f.markPluginDispatched(plugin.Id)
