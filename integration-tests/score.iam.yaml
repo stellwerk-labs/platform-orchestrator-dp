@@ -49,6 +49,9 @@ containers:
       WORKOS_CLIENT_ID: ${resources.env.WORKOS_CLIENT_ID}
       SSO_CALLBACK_URL_PATH: ${resources.env.SSO_CALLBACK_URL_PATH}
       SSO_STATE_SECRET: ${resources.env.SSO_STATE_SECRET}
+      # The platform operator of the job Runner retirement tests.
+      PLATFORM_SETTINGS_READERS: 0193a0a0-0000-7100-8000-00000000a11c
+      PLATFORM_SETTINGS_WRITERS: 0193a0a0-0000-7100-8000-00000000a11c
 
 resources:
   env:

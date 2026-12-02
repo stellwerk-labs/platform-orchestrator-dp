@@ -104,7 +104,7 @@ test-native-agent:
 	mkdir -p .score-compose/native-agent/bin; \
 	docker cp -q "$$container:/opt/runner/runner" .score-compose/native-agent/bin/runner; \
 	docker cp -q "$$container:/usr/local/bin/tofu" .score-compose/native-agent/bin/tofu
-	@$(RUN_TESTS) go tool gotestsum --format testname -- -tags=nativeagentintegration -count=1 ./ -test.timeout $(TEST_TIMEOUT) -test.run '^(TestNativeAgentAppliesDefaultPipeline|TestHandOverJobRunnerEnvironmentToNativeAgent|TestRunnerlessEnvironmentAdoptsItsNativeAgent)$$' -test.v
+	@$(RUN_TESTS) go tool gotestsum --format testname -- -tags=nativeagentintegration -count=1 ./ -test.timeout $(TEST_TIMEOUT) -test.run '^(TestNativeAgentAppliesDefaultPipeline|TestHandOverJobRunnerEnvironmentToNativeAgent|TestRunnerlessEnvironmentAdoptsItsNativeAgent|TestRetiredJobRunnersRequireHandOver)$$' -test.v
 
 # Exercise the actual Score-to-process boundary before starting the test suite.
 .PHONY: test-environment
