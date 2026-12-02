@@ -117,7 +117,6 @@ func PrepareStateCustodyHandoff(ctx context.Context, tx Tx, project, env string,
 	if err != nil || len(blockers) > 0 || dryRun {
 		return &h, blockers, err
 	}
-	h.State = StateCustodyHandoffPrepared
 	return &h, nil, insertStateCustodyHandoff(ctx, tx, &h)
 }
 
@@ -176,29 +175,42 @@ func checkStateCustodyHandoff(ctx context.Context, tx Tx, project, env string, h
 	return blockers, nil
 }
 
-// insertStateCustodyHandoff records h in its state. Callers hold the
+// insertStateCustodyHandoff records h as prepared. Callers hold the
 // Environment lock and have read that the Environment has no hand-over.
 func insertStateCustodyHandoff(ctx context.Context, tx Tx, h *StateCustodyHandoff) error {
 	if h.AttestedDeploymentIDs == nil {
 		h.AttestedDeploymentIDs = []uuid.UUID{}
 	}
-	var epoch sql.NullInt64
-	if h.State == StateCustodyHandoffCommitted {
-		epoch = sql.NullInt64{Int64: h.CoreEpoch, Valid: true}
-	}
+	h.State, h.CoreEpoch = StateCustodyHandoffPrepared, 0
 	err := tx.QueryRowContext(ctx, `INSERT INTO state_custody_handoffs
- (environment_id,org_id,project_uuid,handoff_id,state,anchor_deployment_id,from_runner_id,from_runner_uuid,native_target,attested_deployment_ids,actor_id,reason,core_epoch)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING created_at`,
+ (environment_id,org_id,project_uuid,handoff_id,state,anchor_deployment_id,from_runner_id,from_runner_uuid,native_target,attested_deployment_ids,actor_id,reason)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING created_at`,
 		h.EnvironmentID, h.OrgID, h.ProjectUUID, h.HandoffID, h.State, h.AnchorDeploymentID, h.FromRunnerID, h.FromRunnerUUID,
-		asJson(&h.NativeTarget), asJson(&h.AttestedDeploymentIDs), h.ActorID, h.Reason, epoch).Scan(&h.CreatedAt)
-	return errors.Wrap(err, "failed to record state custody hand-over")
+		asJson(&h.NativeTarget), asJson(&h.AttestedDeploymentIDs), h.ActorID, h.Reason).Scan(&h.CreatedAt)
+	return errors.Wrap(err, "failed to record prepared state custody hand-over")
 }
 
-// CommitStateCustodyHandoff records Core's commit of the hand-over h at the
-// admission epoch Core advanced to. Core's record is the truth: if a
-// concurrent identical attempt that Core refused for a moment has discarded
-// the prepared record meanwhile, h is recorded again as committed. Repeating
-// the commit with Core's same epoch returns the committed hand-over.
+// LockStateCustodyHandoffAttempt serializes the hand-over attempts of an
+// Environment for the life of tx, from preparing through Core's answer to
+// committing or discarding, so no attempt can discard the record another one
+// is about to commit. An attempt waits on Core, so a second one is refused
+// with environment_busy instead of waiting.
+func LockStateCustodyHandoffAttempt(ctx context.Context, tx Tx, environment uuid.UUID) error {
+	var locked bool
+	if err := tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))`,
+		"state-custody-handoff-attempt:"+environment.String()).Scan(&locked); err != nil {
+		return errors.Wrap(err, "failed to lock the hand-over attempt")
+	}
+	if !locked {
+		return NewErrCodedConflict(CodeEnvironmentBusy, "another hand-over request for the Environment is running; repeat this one when it has answered")
+	}
+	return nil
+}
+
+// CommitStateCustodyHandoff records Core's commit of the prepared hand-over h
+// at the admission epoch Core advanced to. The caller holds the hand-over
+// attempt lock, so the prepared record is still there. Repeating the commit
+// with Core's same epoch returns the committed hand-over.
 func CommitStateCustodyHandoff(ctx context.Context, tx Tx, h StateCustodyHandoff, coreEpoch int64) (*StateCustodyHandoff, error) {
 	if coreEpoch <= 0 {
 		return nil, NewErrBadRequest("hand-over commit requires Core's positive admission epoch")
@@ -211,11 +223,8 @@ func CommitStateCustodyHandoff(ctx context.Context, tx Tx, h StateCustodyHandoff
 		return nil, err
 	}
 	switch {
-	case stored == nil:
-		h.State, h.CoreEpoch = StateCustodyHandoffCommitted, coreEpoch
-		return &h, insertStateCustodyHandoff(ctx, tx, &h)
-	case stored.HandoffID != h.HandoffID:
-		return nil, NewErrConflict("the Environment has another hand-over")
+	case stored == nil || stored.HandoffID != h.HandoffID:
+		return nil, NewErrConflict("the Environment has no such prepared hand-over")
 	case stored.State == StateCustodyHandoffCommitted && stored.CoreEpoch == coreEpoch:
 		return stored, nil
 	case stored.State == StateCustodyHandoffCommitted:

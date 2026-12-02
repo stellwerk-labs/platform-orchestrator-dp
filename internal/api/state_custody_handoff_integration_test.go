@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	cp "github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3/genclient"
@@ -22,8 +23,8 @@ import (
 const handoffPath = "/orgs/" + queueOrg + "/projects/" + queueProject + "/envs/" + queueEnv + "/hand-over-runner"
 
 // handoffCore adds Core's Runner registrations and its hand-over commit to the
-// queue fixture's Core: one committed hand-over per identity, replayed for an
-// identical request, and refused while an admission guard is unsettled.
+// queue fixture's Core: one committed hand-over per Environment, replayed only
+// for an identical request, and refused while an admission guard is unsettled.
 type handoffCore struct {
 	t          *testing.T
 	queue      *queueCore
@@ -34,7 +35,11 @@ type handoffCore struct {
 	refuseWith string
 	loseAnswer bool
 	targetGone bool
+	// hold stops the next commit until the test releases it.
+	hold *handoffHold
 }
+
+type handoffHold struct{ reached, release chan struct{} }
 
 func (c *handoffCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	runners, handoffs := "/orgs/"+queueOrg+"/runners/", "/orgs/"+queueOrg+"/environment-custody-handoffs/"
@@ -87,18 +92,35 @@ func (c *handoffCore) handOver(w http.ResponseWriter, r *http.Request, id uuid.U
 	refuse := func(code string) {
 		c.reply(w, http.StatusConflict, cp.Error{Error: code, Message: "conflict: refused by Core"})
 	}
+	dryRun := request.DryRun != nil && *request.DryRun
+	c.mu.Lock()
+	hold := c.hold
+	if !dryRun {
+		c.hold = nil
+	}
+	c.mu.Unlock()
+	if hold != nil && !dryRun {
+		close(hold.reached)
+		<-hold.release
+	}
 	busy := len(c.queue.unsettledGuards()) > 0
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.requests = append(c.requests, request)
-	dryRun := request.DryRun != nil && *request.DryRun
 	answer := cp.EnvironmentCustodyHandoff{HandoffId: id, ProjectUuid: request.ProjectUuid, EnvironmentUuid: request.EnvironmentUuid,
 		FromRunnerId: queueRunner, FromRunnerUuid: request.FromRunnerUuid, NativeTarget: request.NativeTarget, ActorId: request.ActorId,
 		Reason: request.Reason, DryRun: dryRun}
-	stored, replay := c.committed[id]
-	stored.Replayed, stored.DryRun = true, dryRun
+	var stored *cp.EnvironmentCustodyHandoff
+	for _, record := range c.committed {
+		if record.HandoffId == id || record.EnvironmentUuid == request.EnvironmentUuid {
+			stored = &record
+		}
+	}
 	switch {
-	case replay:
+	case stored != nil && !sameCustodyHandoffRequest(*stored, answer):
+		refuse(model.CodeHandoffDifferent)
+	case stored != nil:
+		stored.Replayed, stored.DryRun = true, dryRun
 		c.reply(w, http.StatusOK, stored)
 	case busy:
 		refuse(model.CodeEnvironmentBusy)
@@ -120,6 +142,13 @@ func (c *handoffCore) handOver(w http.ResponseWriter, r *http.Request, id uuid.U
 		}
 		c.reply(w, http.StatusCreated, answer)
 	}
+}
+
+// sameCustodyHandoffRequest compares the caller's part of two hand-overs, as
+// Core does before it replays one.
+func sameCustodyHandoffRequest(a, b cp.EnvironmentCustodyHandoff) bool {
+	return a.HandoffId == b.HandoffId && a.ProjectUuid == b.ProjectUuid && a.EnvironmentUuid == b.EnvironmentUuid && a.FromRunnerUuid == b.FromRunnerUuid &&
+		a.NativeTarget == b.NativeTarget && a.ActorId == b.ActorId && a.Reason == b.Reason
 }
 
 func (c *handoffCore) set(update func(*handoffCore)) {
@@ -249,6 +278,31 @@ func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T
 	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoffState())
 	require.Equal(t, core.committedEpoch(handoff.HandoffId), handoff.CoreEpoch, "the retry commits Core's replayed epoch")
 	require.Equal(t, f.actor, handoff.ActorId)
+}
+
+func TestHandOverEnvironmentRunnerRunsOneAttemptAtATime(t *testing.T) {
+	f, core, _ := newHandoffFixture(t)
+	hold := &handoffHold{reached: make(chan struct{}), release: make(chan struct{})}
+	var once sync.Once
+	release := func() { once.Do(func() { close(hold.release) }) }
+	t.Cleanup(release)
+	core.set(func(c *handoffCore) { c.hold = hold })
+	first := make(chan *httptest.ResponseRecorder, 1)
+	go func() { first <- f.handOver(handoffBody(nil), f.actor) }()
+	select {
+	case <-hold.reached:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first attempt never reached Core")
+	}
+	// The first attempt waits on Core with its prepared record; a repetition
+	// meanwhile could otherwise discard that record on a refusal of its own.
+	second := f.handOver(handoffBody(map[string]any{"reason": "another operator"}), uuid.New())
+	require.Equal(t, []string{model.CodeEnvironmentBusy}, decodeHandoffRefusal(t, second))
+	require.Contains(t, second.Body.String(), "another hand-over request")
+	require.Empty(t, core.calls(), "the second attempt never asked Core")
+	release()
+	decodeHandoff(t, <-first, http.StatusCreated)
+	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoffState())
 }
 
 func TestHandOverEnvironmentRunnerLiftsTheFenceWhenCoreRefuses(t *testing.T) {

@@ -35,7 +35,8 @@ func handoffUnavailable(message string) error {
 // asks Core to commit it. Core's record is the truth: repeating the hand-over
 // sends the stored request again and converges on Core's answer, Core's
 // refusal removes the prepared hand-over, and an unknown answer keeps the
-// Environment fenced until a repetition learns it.
+// Environment fenced until a repetition learns it. One attempt per
+// Environment runs at a time.
 func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOverEnvironmentRunnerRequestObject) (HandOverEnvironmentRunnerResponseObject, error) {
 	actor, err := s.handoffActor(ctx, request.OrgId)
 	if err != nil {
@@ -52,24 +53,41 @@ func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOver
 		return nil, err
 	}
 	body := ref.DerefOr(request.Body, EnvironmentHandoffRequest{})
-	dryRun := ref.DerefOr(body.DryRun, false)
-	var stored *model.StateCustodyHandoff
-	var blockers []model.ErrConflict
-	err = s.inTx(ctx, func(tx model.Tx) error {
+	var response HandOverEnvironmentRunnerResponseObject
+	// The attempt lock lives in its own transaction for the whole attempt;
+	// every step below commits in transactions of its own.
+	err = s.inTx(ctx, func(attempt model.Tx) error {
+		if err := model.LockStateCustodyHandoffAttempt(ctx, attempt, env.Uuid); err != nil {
+			return err
+		}
 		var err error
-		stored, err = model.ReadStateCustodyHandoff(ctx, tx, request.OrgId, env.Uuid)
+		response, err = s.attemptHandoff(ctx, request, *env, body, actor)
 		return err
 	})
-	if err == nil && stored == nil {
-		stored, blockers, err = s.prepareHandoff(ctx, request, *env, body, actor, dryRun)
-	} else if err == nil && stored.NativeTarget.RunnerId != body.RunnerId {
-		err = model.NewErrCodedConflict(model.CodeHandoffDifferent, "the Environment already has a hand-over to another Runner")
-	}
 	if conflict, ok := model.IsErrConflict(err); ok {
 		return handoffRefusal([]model.ErrConflict{conflict}), nil
 	}
 	if e, ok := model.IsErrBadRequest(err); ok {
 		return HandOverEnvironmentRunner400JSONResponse{N400BadRequestJSONResponse: Generate400FromModelErr(e)}, nil
+	}
+	return response, err
+}
+
+// attemptHandoff continues the Environment's stored hand-over or prepares a
+// new one, then asks Core to check or commit it.
+func (s *Server) attemptHandoff(ctx context.Context, request HandOverEnvironmentRunnerRequestObject, env cp.Environment, body EnvironmentHandoffRequest, actor uuid.UUID) (HandOverEnvironmentRunnerResponseObject, error) {
+	dryRun := ref.DerefOr(body.DryRun, false)
+	var stored *model.StateCustodyHandoff
+	var blockers []model.ErrConflict
+	err := s.inTx(ctx, func(tx model.Tx) error {
+		var err error
+		stored, err = model.ReadStateCustodyHandoff(ctx, tx, request.OrgId, env.Uuid)
+		return err
+	})
+	if err == nil && stored == nil {
+		stored, blockers, err = s.prepareHandoff(ctx, request, env, body, actor, dryRun)
+	} else if err == nil && stored.NativeTarget.RunnerId != body.RunnerId {
+		err = model.NewErrCodedConflict(model.CodeHandoffDifferent, "the Environment already has a hand-over to another Runner")
 	}
 	if err != nil {
 		return nil, err
@@ -235,6 +253,9 @@ func (s *Server) commitHandoff(ctx context.Context, h model.StateCustodyHandoff)
 		committed, err = model.CommitStateCustodyHandoff(ctx, tx, h, *answer.AdmissionEpoch)
 		return err
 	}); err != nil {
+		// A repetition commits the still prepared record; a missing one needs the
+		// repair in docs/environment-hand-over.md.
+		logger.Error("Core committed the hand-over, but the Data Plane could not record it", zap.String("handoff_id", h.HandoffID.String()), zap.Error(err))
 		return nil, err
 	}
 	logger.Info("Environment custody handed over", zap.String("from_runner_id", h.FromRunnerID), zap.String("runner_id", h.NativeTarget.RunnerId))

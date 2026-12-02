@@ -72,6 +72,55 @@ and reason. If Core refuses that actor, who has lost `runner_write` since, the
 Environment stays fenced until the actor has it again. The hand-over's ID
 derives from the organization, the Environment and the target Runner.
 
+One attempt per Environment runs at a time, from preparing to Core's answer:
+a hand-over request that arrives meanwhile is refused with `environment_busy`
+and can be repeated once the first has answered. Otherwise a repetition could
+remove the prepared record on a refusal of its own while the first attempt's
+Core commit is still on its way.
+
+One window remains. An attempt whose request ends while its Core call is still
+running, because the client disconnected, the Data Plane stopped or Core
+answered after the Data Plane's 5-second timeout, frees the Environment while
+Core may still commit. If the next attempt is refused by Core before that
+commit lands, it removes the prepared record, and Core then commits without a
+Data Plane record. Neither side admits a writer in that state: Core refuses job
+Runners and the Data Plane refuses the agent. Every new hand-over is refused
+too, because Core's current Runner is now the target. Repair it as below.
+
+## Repair: Core committed, the Data Plane has no record
+
+Confirm that Core has the hand-over and the Data Plane has none, then copy
+Core's record. In Core's database:
+
+```sql
+SELECT handoff_id, project_uuid, from_runner_id, from_runner_uuid, native_target, actor_id, reason, admission_epoch
+FROM environment_custody_handoffs
+WHERE org_id = '<org>' AND environment_uuid = '<environment uuid>';
+```
+
+In the Data Plane's database, with those values, under the Environment lock so
+that no Deployment starts meanwhile. The anchor is the Environment's state
+Deployment now:
+
+```sql
+BEGIN;
+SELECT pg_advisory_xact_lock(hashtextextended('deployment-environment:<environment uuid>', 0));
+SELECT 1 FROM state_custody_handoffs WHERE environment_id = '<environment uuid>';  -- must return no row
+INSERT INTO state_custody_handoffs
+  (environment_id, org_id, project_uuid, handoff_id, state, anchor_deployment_id, from_runner_id, from_runner_uuid,
+   native_target, attested_deployment_ids, actor_id, reason, core_epoch)
+VALUES ('<environment uuid>', '<org>', '<project_uuid>', '<handoff_id>', 'committed',
+  (SELECT COALESCE(effective.deployment_id, e.last_state_deployment_id)
+     FROM deployment_environments e LEFT JOIN deployment_effective_state effective ON effective.environment_id = e.id
+    WHERE e.id = '<environment uuid>'),
+  '<from_runner_id>', '<from_runner_uuid>', '<native_target>'::jsonb, '[]'::jsonb, '<actor_id>', '<reason>', <admission_epoch>);
+COMMIT;
+```
+
+The first Native Deployment then still needs Runner stop proof for every earlier
+deploy, rollback and destroy Deployment. If one has none, put its ID into
+`attested_deployment_ids` once you are sure its Runner has stopped.
+
 ## After the hand-over
 
 - A Deployment without a Native target, through a job Runner or an older

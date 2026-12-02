@@ -46,7 +46,6 @@ func prepareHandoff(t *testing.T, ctx context.Context, store Databaser, h StateC
 // recordHandoff stores h as a prepared hand-over exactly as given.
 func recordHandoff(t *testing.T, ctx context.Context, store Databaser, h StateCustodyHandoff) {
 	t.Helper()
-	h.State = StateCustodyHandoffPrepared
 	_, err := handoffTx(t, ctx, store, func(tx Tx) (struct{}, error) { return struct{}{}, insertStateCustodyHandoff(ctx, tx, &h) })
 	require.NoError(t, err)
 }
@@ -112,7 +111,7 @@ func TestStateCustodyHandoffIsPreparedThenCommittedOnce(t *testing.T) {
 	require.Equal(t, committed, replayed)
 }
 
-func TestStateCustodyHandoffDiscardsOnlyThePreparedRecordAndYieldsToCore(t *testing.T) {
+func TestStateCustodyHandoffDiscardsOnlyThePreparedRecord(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	store := dispatchTestStore(t, ctx)
@@ -124,16 +123,12 @@ func TestStateCustodyHandoffDiscardsOnlyThePreparedRecordAndYieldsToCore(t *test
 	discardHandoff(t, ctx, store, other)
 	require.NotNil(t, readHandoff(t, ctx, store, h), "discarding another hand-over leaves this one")
 	_, err = commitHandoff(t, ctx, store, other, 7)
-	require.ErrorContains(t, err, "another hand-over")
+	require.ErrorContains(t, err, "no such prepared hand-over")
 
 	discardHandoff(t, ctx, store, h)
 	require.Nil(t, readHandoff(t, ctx, store, h))
-	// An identical attempt that Core refused for a moment discarded the record
-	// while Core committed this one: Core's record wins.
-	committed, err := commitHandoff(t, ctx, store, h, 7)
-	require.NoError(t, err)
-	require.Equal(t, StateCustodyHandoffCommitted, committed.State)
-	require.Equal(t, committed, readHandoff(t, ctx, store, h))
+	_, err = commitHandoff(t, ctx, store, h, 7)
+	require.ErrorContains(t, err, "no such prepared hand-over", "a discarded hand-over is never recorded again")
 }
 
 func TestStateCustodyHandoffRefusesIncompleteRequests(t *testing.T) {
