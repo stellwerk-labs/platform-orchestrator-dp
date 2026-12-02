@@ -65,6 +65,14 @@ func GetDeploymentAdmissionReceipt(ctx context.Context, tx Tx, orgID string, adm
 	return readDeploymentAdmissionReceipt(ctx, tx, orgID, admissionID, uuid.Nil)
 }
 
+// DeploymentAdmissionSealedAbsent reports whether the admission was sealed
+// absent. It takes no lock: absent is terminal, and receipts are never deleted.
+func DeploymentAdmissionSealedAbsent(ctx context.Context, tx Tx, orgID string, admissionID uuid.UUID) (bool, error) {
+	var sealed bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM deployment_admission_receipts WHERE org_id=$1 AND admission_id=$2 AND disposition='absent')`, orgID, admissionID).Scan(&sealed)
+	return sealed, err
+}
+
 func GetDeploymentAdmissionReceiptByDeployment(ctx context.Context, tx Tx, deploymentID uuid.UUID) (*DeploymentAdmissionReceipt, error) {
 	return readDeploymentAdmissionReceipt(ctx, tx, "", uuid.Nil, deploymentID)
 }

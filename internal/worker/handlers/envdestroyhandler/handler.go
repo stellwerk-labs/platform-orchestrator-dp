@@ -193,7 +193,7 @@ func (h *EnvDestroyHandler) handleInner(ctx context.Context, logger *zap.Logger,
 
 	logger.Info("launching destroy deployment")
 	// TODO: implement encrypted logs logic also on destroy
-	attempt, err := h.destroyAdmission(ctx, orgId, env, dep.Id)
+	attempt, err := h.destroyAdmission(ctx, tx, orgId, env, dep.Id)
 	if err != nil {
 		_ = tx.Rollback()
 		return err
@@ -274,29 +274,17 @@ func (h *EnvDestroyHandler) cancelQueuedDeployments(ctx context.Context, logger 
 // retry takes the next generation of the identity. Only a sealed generation is
 // skipped, and Core admits one unsettled destroy per Environment at a time, so
 // two destroys cannot both be admitted. The first generation keeps the identity
-// earlier versions derived. The lookup ends before the attempt prepares its
-// receipt, which takes the same lock in a transaction of its own.
-func (h *EnvDestroyHandler) destroyAdmission(ctx context.Context, orgId string, env platformorchestratorcp.Environment, base uuid.UUID) (*api.OrdinaryDeploymentAdmissionAttempt, error) {
-	tx, err := h.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
+// earlier versions derived.
+func (h *EnvDestroyHandler) destroyAdmission(ctx context.Context, tx model.Tx, orgId string, env platformorchestratorcp.Environment, base uuid.UUID) (*api.OrdinaryDeploymentAdmissionAttempt, error) {
 	key := base.String()
 	for generation := 1; ; generation++ {
 		attempt := h.admissions.NewAttempt(orgId, ref.DerefOr(env.ProjectUuid, uuid.Nil), env.Uuid, userid.InternalSystemUuid, model.DeploymentModeDestroy, key)
 		if attempt == nil {
 			return nil, nil
 		}
-		receipt, err := model.GetDeploymentAdmissionReceipt(ctx, tx, orgId, attempt.AdmissionID)
-		if _, missing := model.IsErrNotFound(err); missing {
-			return attempt, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		if receipt.Disposition != "absent" {
-			return attempt, nil
+		sealed, err := model.DeploymentAdmissionSealedAbsent(ctx, tx, orgId, attempt.AdmissionID)
+		if err != nil || !sealed {
+			return attempt, err
 		}
 		key = fmt.Sprintf("%s/%d", base, generation)
 	}
