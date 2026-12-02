@@ -481,3 +481,67 @@ func TestStateCustodyCommittedHandoffExcusesOnlyAttestedWriters(t *testing.T) {
 		})
 	}
 }
+
+func TestStateCustodyReturnsToTheHandoffWhenANativeAttemptHadNoEffect(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	params := custodyParams()
+	base := legacyCustodyBase(t, ctx, store, "no-effect", params)
+	h := custodyHandoff(params, base.Id)
+	recordHandoff(t, ctx, store, h)
+	_, err := commitHandoff(t, ctx, store, h, 4)
+	require.NoError(t, err)
+	native := params
+	native.Pipeline, err = ResolvePipeline(nil, native.Mode)
+	require.NoError(t, err)
+	native.PipelineBackend = "s3"
+	dep, err := createCustodyDeployment(t, ctx, store, "no-effect", native)
+	require.NoError(t, err)
+	// The first Native attempt proved it changed nothing: the state head is the
+	// job Runner's Deployment again, which only the hand-over anchors.
+	tx, err := store.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, `UPDATE deployment_pipeline_runs SET effect_base_captured=true,effect_base_deployment_id=$2 WHERE deployment_id=$1`, dep.Id, base.Id)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, `INSERT INTO pipeline_no_effect_receipts(deployment_id,command_sha256) VALUES($1,$2)`, dep.Id, strings.Repeat("a", 64))
+	require.NoError(t, err)
+	require.NoError(t, SettleDeploymentPipeline(ctx, tx, dep.Id, DeploymentStatusFailed))
+	require.NoError(t, tx.Commit())
+	stopCustodyDeployment(t, ctx, store, dep.Id, DeploymentStatusFailed)
+	tx, err = store.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	head, err := EffectiveStateDeploymentID(ctx, tx, params.DeploymentEnvUuid)
+	require.NoError(t, err)
+	require.NoError(t, tx.Rollback())
+	require.Equal(t, base.Id, head)
+
+	other := params
+	otherTarget := *params.NativeTarget
+	otherTarget.RunnerUuid = uuid.New()
+	other.NativeTarget = &otherTarget
+	before := custodyWriteCounts(t, ctx, store)
+	_, err = createCustodyDeployment(t, ctx, store, "no-effect", other)
+	require.ErrorContains(t, err, "explicit handoff")
+	require.Equal(t, before, custodyWriteCounts(t, ctx, store))
+	_, err = createCustodyDeployment(t, ctx, store, "no-effect", params)
+	require.NoError(t, err)
+}
+
+func TestStateCustodyHoldsAHandoffOfAnEnvironmentWithoutDeployments(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	params := custodyParams()
+	h := custodyHandoff(params, uuid.Nil)
+	h.AnchorDeploymentID = uuid.NullUUID{}
+	recordHandoff(t, ctx, store, h)
+	_, err := commitHandoff(t, ctx, store, h, 4)
+	require.NoError(t, err)
+	other := *params.NativeTarget
+	other.RunnerUuid = uuid.New()
+	db := store.(*databaser)
+	err = RequireStateCustody(ctx, db, "custody-org", "project", "empty", params.DeploymentEnvUuid, params.RunnerId, &other)
+	require.ErrorContains(t, err, "explicit handoff", "no local history, yet the hand-over names the only Runner that may claim the state")
+	require.NoError(t, RequireStateCustody(ctx, db, "custody-org", "project", "empty", params.DeploymentEnvUuid, params.RunnerId, params.NativeTarget))
+}

@@ -270,7 +270,9 @@ func TestHandOverEnvironmentRunnerCommitsOnceAndReplays(t *testing.T) {
 	different := f.handOver(handoffBody(map[string]any{"runner_id": "missing"}), f.actor)
 	require.Equal(t, []string{model.CodeHandoffDifferent}, decodeHandoffRefusal(t, different))
 	require.Contains(t, different.Body.String(), "Runner 'native_pool'", "the refusal names the Runner of the existing hand-over")
-	f.requireError(f.deploy(queueBody(nil)), http.StatusConflict, "HTTP-409")
+	jobRunner := f.deploy(queueBody(nil))
+	f.requireError(jobRunner, http.StatusConflict, "HTTP-409")
+	require.Contains(t, jobRunner.Body.String(), "handed over to Native Runner 'native_pool'")
 }
 
 func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T) {
@@ -344,8 +346,13 @@ func TestHandOverEnvironmentRunnerListsEveryBlockerOnBothSides(t *testing.T) {
 	f.mustDeploy(queueBody(nil))
 	// The running Deployment holds the Environment, its admission is unsettled
 	// in the Data Plane, and Core still guards it.
-	codes := decodeHandoffRefusal(t, f.handOver(handoffBody(nil), f.actor))
-	require.Equal(t, []string{model.CodeEnvironmentBusy, model.CodeEnvironmentBusy, model.CodeEnvironmentBusy}, codes)
+	response := f.handOver(handoffBody(nil), f.actor)
+	require.Equal(t, []string{model.CodeEnvironmentBusy, model.CodeEnvironmentBusy, model.CodeEnvironmentBusy}, decodeHandoffRefusal(t, response))
+	var refusal EnvironmentHandoffRefusal
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &refusal))
+	for i, reason := range []string{"running Deployment", "not yet settled with Core", "refused by Core"} {
+		require.Contains(t, refusal.Details.Blockers[i].Message, reason)
+	}
 	require.Empty(t, f.handoffState())
 	require.Len(t, core.calls(), 1)
 	require.True(t, *core.calls()[0].DryRun, "Core only checks while the Data Plane refuses")

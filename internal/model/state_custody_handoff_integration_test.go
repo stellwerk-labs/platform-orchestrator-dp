@@ -260,6 +260,8 @@ func TestStateCustodyHandoffChecksTheDataPlanePreconditions(t *testing.T) {
 	require.NoError(t, err)
 	_, blockers = dryRunHandoff(t, ctx, store, "checked", h, true)
 	requireBlockers(t, blockers, CodeEnvironmentBusy, CodeEnvironmentBusy)
+	require.Contains(t, blockers[0].Message, "running Deployment")
+	require.Contains(t, blockers[1].Message, "not yet settled with Core")
 }
 
 func TestStateCustodyHandoffRecordsTheCheckedHandoff(t *testing.T) {
