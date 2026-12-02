@@ -80,7 +80,7 @@ func (s *Server) putInstallationMaintenance(c echo.Context) error {
 	if body.Enabled == nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "enabled must be a boolean")
 	}
-	value, err := model.UpdateInstallationMaintenance(c.Request().Context(), s.Database, actor, revision, *body.Enabled)
+	value, err := model.UpdateInstallationMaintenance(c.Request().Context(), s.Database, actor, revision, model.InstallationMaintenanceChange{Enabled: body.Enabled})
 	if errors.Is(err, model.ErrSettingsRevision) {
 		return echo.NewHTTPError(http.StatusPreconditionFailed, err.Error())
 	}

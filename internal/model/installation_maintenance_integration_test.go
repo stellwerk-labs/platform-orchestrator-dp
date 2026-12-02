@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/opt"
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/ref"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,7 +19,7 @@ func TestMaintenanceDrainsDurableQueueAndRejectsEveryNewDeploymentMode(t *testin
 
 	item, _, err := f.enqueue(t, func(n *NewDeploymentQueueItem) { n.IdempotencyKeyDigest = opt.Of("accepted-key") })
 	require.NoError(t, err)
-	state, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, true)
+	state, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{Enabled: ref.Ref(true)})
 	require.NoError(t, err)
 	require.True(t, state.Enabled)
 	require.EqualValues(t, 1, state.Queued)
@@ -43,9 +44,9 @@ func TestMaintenanceDrainsDurableQueueAndRejectsEveryNewDeploymentMode(t *testin
 	})
 	_, err = f.create(t, DeploymentModeDeploy, func(p *CreateDeploymentParams) { p.QueueItemID = opt.Of(item.ID); p.CreatedBy = item.CreatedBy })
 	require.NoError(t, err, "accepted queue promotion must drain")
-	_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, false)
+	_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{Enabled: ref.Ref(false)})
 	require.ErrorIs(t, err, ErrSettingsRevision)
-	_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 2, false)
+	_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 2, InstallationMaintenanceChange{Enabled: ref.Ref(false)})
 	require.NoError(t, err)
 }
 
@@ -56,7 +57,10 @@ func TestMaintenanceEnableWaitsForEarlierAcceptanceAndFencesLaterAcceptance(t *t
 	defer func() { _ = tx.Rollback() }()
 	require.NoError(t, requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy))
 	result := make(chan error, 1)
-	go func() { _, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, true); result <- err }()
+	go func() {
+		_, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{Enabled: ref.Ref(true)})
+		result <- err
+	}()
 	select {
 	case err := <-result:
 		t.Fatalf("maintenance crossed an uncommitted admission: %v", err)
@@ -83,7 +87,7 @@ func TestMaintenanceCountsRunnerWorkAfterWatchdogFailure(t *testing.T) {
 		_, err = tx.ExecContext(f.ctx, `UPDATE deployments SET status='failed' WHERE id=$1`, running.Id)
 		require.NoError(t, err)
 	})
-	state, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, true)
+	state, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{Enabled: ref.Ref(true)})
 	require.NoError(t, err)
 	require.Zero(t, state.Executing)
 	require.EqualValues(t, 1, state.Runners, "a watchdog failure is not Runner stop evidence")

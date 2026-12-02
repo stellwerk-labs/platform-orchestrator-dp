@@ -41,14 +41,22 @@ func ReadInstallationMaintenance(ctx context.Context, db Databaser) (Installatio
 	return out, err
 }
 
-func UpdateInstallationMaintenance(ctx context.Context, db Databaser, actor uuid.UUID, revision int64, enabled bool) (InstallationMaintenance, error) {
+// InstallationMaintenanceChange is a write to the deployment settings; a nil
+// field keeps its value.
+type InstallationMaintenanceChange struct {
+	Enabled *bool
+}
+
+func UpdateInstallationMaintenance(ctx context.Context, db Databaser, actor uuid.UUID, revision int64, change InstallationMaintenanceChange) (InstallationMaintenance, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return InstallationMaintenance{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	var current int64
-	if err := tx.QueryRowContext(ctx, `UPDATE installation_maintenance SET enabled=$1,revision=revision+1,updated_at=statement_timestamp(),updated_by=$2 WHERE singleton AND revision=$3 RETURNING revision`, enabled, actor, revision).Scan(&current); err != nil {
+	var enabled bool
+	if err := tx.QueryRowContext(ctx, `UPDATE installation_maintenance SET enabled=COALESCE($1,enabled),revision=revision+1,updated_at=statement_timestamp(),updated_by=$2 WHERE singleton AND revision=$3 RETURNING revision,enabled`,
+		change.Enabled, actor, revision).Scan(&current, &enabled); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return InstallationMaintenance{}, ErrSettingsRevision
 		}
