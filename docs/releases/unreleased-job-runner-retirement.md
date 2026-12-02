@@ -34,9 +34,9 @@ two seconds, carries `job_runners_retired` next to the existing fields.
 
 - On a native agent, deleting an Environment ends in `delete_failed` while
   another admission of the Environment is unresolved, for example a Deployment
-  whose outcome Core has not settled yet. Two worker replicas handling the same
-  deletion at once can also end it in `delete_failed`. Delete the Environment
-  again.
+  whose outcome Core has not settled yet; delete it again once that has
+  settled. Two worker replicas handling the same deletion at once can also end
+  it in `delete_failed`; delete it again.
 - A deletion that waits for another Deployment, or for a failed job Runner
   Deployment whose Runner job is still reserved ("Environment retains Runner
   ownership"), is retried for 10 deliveries. If the blocker never resolves in
