@@ -53,6 +53,12 @@ func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOver
 		return nil, err
 	}
 	body := ref.DerefOr(request.Body, EnvironmentHandoffRequest{})
+	if ref.DerefOr(body.AttestLegacyWritersStopped, false) {
+		// An attestation stands in for Runner stop proof, as acknowledging an outcome does.
+		if err := s.checkEnvAuthorization(ctx, actor, request.OrgId, env.Uuid, PermissionDeploymentOutcomeAcknowledge); err != nil {
+			return nil, err
+		}
+	}
 	var response HandOverEnvironmentRunnerResponseObject
 	// The attempt lock lives in its own transaction for the whole attempt;
 	// every step below commits in transactions of its own.

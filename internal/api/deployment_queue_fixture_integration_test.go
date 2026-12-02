@@ -234,6 +234,7 @@ type queueIAM struct {
 	mu       sync.Mutex
 	denied   map[uuid.UUID]bool
 	readOnly map[uuid.UUID]bool
+	withheld map[uuid.UUID]string
 	calls    int
 }
 
@@ -244,7 +245,7 @@ func (i *queueIAM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	i.calls++
 	denied := i.denied[body.UserId]
 	for _, check := range body.Checks {
-		if i.readOnly[body.UserId] && check.Permission != PermissionDeploymentRead {
+		if i.readOnly[body.UserId] && check.Permission != PermissionDeploymentRead || i.withheld[body.UserId] == check.Permission {
 			denied = true
 		}
 	}
@@ -265,6 +266,16 @@ func (i *queueIAM) onlyDeploymentRead(user uuid.UUID) {
 		i.readOnly = map[uuid.UUID]bool{}
 	}
 	i.readOnly[user] = true
+}
+
+// withhold denies user only permission, everywhere.
+func (i *queueIAM) withhold(user uuid.UUID, permission string) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.withheld == nil {
+		i.withheld = map[uuid.UUID]string{}
+	}
+	i.withheld[user] = permission
 }
 
 func (i *queueIAM) deny(user uuid.UUID, denied bool) {

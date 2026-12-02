@@ -16,7 +16,9 @@ From: <acting user id>
 
 The acting user needs `runner_write` on the organization and is the audit
 record, so the system user and organization tokens are refused. Core rechecks
-the user when it commits.
+the user when it commits. Attesting stopped writers stands in for Runner stop
+proof and therefore also needs `deployment.outcome.acknowledge` on the
+Environment, like acknowledging a single unknown outcome.
 
 ## Preconditions
 

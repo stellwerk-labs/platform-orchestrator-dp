@@ -103,7 +103,8 @@ paths:
       summary: Hand an Environment over to one Native Runner on its unchanged state configuration.
       description: >-
         Requires runner_write on the organization and an attributable user; the system user and organization tokens
-        are refused. The Data Plane requires, under the Environment lock: a qualified Native target Runner, nothing
+        are refused. Attesting stopped writers additionally requires deployment.outcome.acknowledge on the
+        Environment. The Data Plane requires, under the Environment lock: a qualified Native target Runner, nothing
         executing, leased, queued, unsettled or fenced, no Deployment admission unsettled with Core, a state
         Deployment written by the Environment's current Runner, and Runner stop proof for every earlier state-writing
         Deployment, or for a terminal one past its dispatch window attest_legacy_writers_stopped. It then records the
@@ -2060,7 +2061,8 @@ components:
         attest_legacy_writers_stopped:
           description: >-
             Attest that every earlier state-writing Deployment without Runner stop proof has stopped. Accepted only for
-            terminal Deployments whose dispatch window has closed; the hand-over records which ones.
+            terminal Deployments whose dispatch window has closed; the hand-over records which ones. Requires
+            deployment.outcome.acknowledge on the Environment.
           type: boolean
           default: false
         dry_run:

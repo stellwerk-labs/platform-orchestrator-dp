@@ -349,6 +349,16 @@ func TestHandOverEnvironmentRunnerListsEveryBlockerOnBothSides(t *testing.T) {
 	require.True(t, *core.calls()[0].DryRun, "Core only checks while the Data Plane refuses")
 }
 
+func TestHandOverEnvironmentRunnerAttestsOnlyForAnOutcomeAcknowledger(t *testing.T) {
+	f, core, _ := newHandoffFixture(t)
+	operator := uuid.New()
+	f.iam.withhold(operator, PermissionDeploymentOutcomeAcknowledge)
+	f.requireError(f.handOver(handoffBody(map[string]any{"attest_legacy_writers_stopped": true}), operator), http.StatusForbidden, "HTTP-403")
+	require.Empty(t, core.calls())
+	require.Empty(t, f.handoffState())
+	decodeHandoff(t, f.handOver(handoffBody(nil), operator), http.StatusCreated)
+}
+
 func TestHandOverEnvironmentRunnerRefusesBeforeAskingCore(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
 	denied := uuid.New()
