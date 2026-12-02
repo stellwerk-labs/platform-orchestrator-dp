@@ -390,7 +390,9 @@ func TestHandOverEnvironmentRunnerAttestsOnlyForAnOutcomeAcknowledger(t *testing
 
 func TestGetEnvironmentRunnerHandoffShowsTheFenceToReaders(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
-	read := func(actor uuid.UUID) *httptest.ResponseRecorder { return f.call(http.MethodGet, handoffPath, nil, actor, "") }
+	read := func(actor uuid.UUID) *httptest.ResponseRecorder {
+		return f.call(http.MethodGet, handoffPath, nil, actor, "")
+	}
 	f.requireError(read(f.actor), http.StatusNotFound, "HTTP-404")
 	core.set(func(c *handoffCore) { c.unavailable = true })
 	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
