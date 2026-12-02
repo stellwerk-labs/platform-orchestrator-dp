@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/graphs"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/opt"
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/ref"
 	observation "github.com/stellwerk-labs/platform-orchestrator-dp/shared/v3/observationapi"
 	platformgraph "github.com/stellwerk-labs/platform-orchestrator-graph"
 	"github.com/stretchr/testify/require"
@@ -834,4 +835,23 @@ func TestDeploymentDeletionFencesRecreatedEnvironmentUUID(t *testing.T) {
 	_, _, _, _, err = f.store.GetDeployment(f.ctx, tx, "queue-org", base.Id, GetModeDefault)
 	_, missing := IsErrNotFound(err)
 	require.True(t, missing)
+}
+
+func TestObservationOnRetiredJobRunnerIsUnsupported(t *testing.T) {
+	f, _ := observationBaselineFixture(t)
+	_, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(true)})
+	require.NoError(t, err)
+	request, actor := observationRequest(f), uuid.New()
+	receipt, messages, err := TryStartObservation(f.ctx, f.store, "queue-org", "dev.example.plugin", actor, request, "runner", 2, true, nil)
+	require.NoError(t, err)
+	require.Equal(t, observation.ObservationReceiptDispositionSkipped, receipt.Disposition)
+	require.Equal(t, observation.ObservationReceiptReasonUnsupported, receipt.Reason)
+	require.Nil(t, receipt.RunId)
+	require.Empty(t, messages)
+	require.Zero(t, readObservationCount(t, f, `SELECT count(*) FROM deployments WHERE mode='observation'`))
+	require.Zero(t, readObservationCount(t, f, `SELECT count(*) FROM runner_job_reservations`))
+	replay, _, err := TryStartObservation(f.ctx, f.store, "queue-org", "dev.example.plugin", actor, request, "runner", 2, true, nil)
+	require.NoError(t, err)
+	require.Equal(t, receipt.Reason, replay.Reason)
+	require.Equal(t, receipt.RecordedAt.UnixMicro(), replay.RecordedAt.UnixMicro(), "the replay answers the stored receipt")
 }

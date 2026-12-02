@@ -136,10 +136,13 @@ func TryStartObservation(
 					Manifest: manifest, Tofu: tofu, Graph: graph, RunnerId: runnerID, RunnerLogLevel: "info",
 					ModuleArtifacts: baseline.ModuleArtifacts, ModuleVersionRequestDigest: baseline.ModuleVersionRequestDigest, Metrics: baseline.Metrics,
 				})
-				if err != nil {
+				if errors.Is(err, ErrJobRunnerRetired) {
+					// A retired job Runner observes nothing, like a Runner without the
+					// capability. The refusal comes before CreateDeployment writes.
+					receipt.Reason = observation.ObservationReceiptReasonUnsupported
+				} else if err != nil {
 					return nil, nil, err
-				}
-				if err = ReserveRunnerJob(ctx, tx, dep, limit); errors.Is(err, ErrRunnerCapacityFull) || (err == nil && !time.Now().Before(request.AdmissionDeadline)) {
+				} else if err = ReserveRunnerJob(ctx, tx, dep, limit); errors.Is(err, ErrRunnerCapacityFull) || (err == nil && !time.Now().Before(request.AdmissionDeadline)) {
 					if _, err := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT observation_capacity`); err != nil {
 						return nil, nil, err
 					}

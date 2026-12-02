@@ -109,7 +109,9 @@ target. Schema 58's down migration refuses while job Runners are retired.
 Once retired, every new Deployment on a job Runner is refused with `409
 job_runner_retired`, under the same row lock as maintenance: a queued request
 is rejected with that reason when it is promoted, and an Environment destroy
-ends in `delete_failed`. Deployments created before the switch finish.
+ends in `delete_failed`. Deployments created before the switch finish. A Drift
+observation on a job Runner is answered `skipped`/`unsupported` and starts
+nothing.
 
 All Data Plane replicas must be upgraded before relying on the gate. Its
 singleton row is shared by those replicas and survives restarts. Use the matching
