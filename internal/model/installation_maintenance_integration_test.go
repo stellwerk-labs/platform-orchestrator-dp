@@ -155,16 +155,29 @@ func TestMaintenanceCountsJobRunnerDeployments(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	store := dispatchTestStore(t, ctx)
-	_, err := createCustodyDeployment(t, ctx, store, "native", custodyParams())
+	reserve := func(deployment uuid.UUID) {
+		t.Helper()
+		_, err := store.(*databaser).ExecContext(ctx, `INSERT INTO runner_job_reservations(deployment_id,org_id,runner_id) SELECT d.id,e.org_id,d.runner_id FROM deployments d JOIN deployment_environments e ON e.id=d.de_id WHERE d.id=$1`, deployment)
+		require.NoError(t, err)
+	}
+	native, err := createCustodyDeployment(t, ctx, store, "native", custodyParams())
 	require.NoError(t, err)
+	reserve(native.Id)
 	job := custodyParams()
 	job.NativeTarget, job.RunnerId = nil, "job-runner"
 	_, err = createCustodyDeployment(t, ctx, store, "job", job)
 	require.NoError(t, err)
+	// A watchdog failure ends the Deployment but is not proof that its Runner stopped.
+	job.DeploymentEnvUuid = uuid.New()
+	failed, err := createCustodyDeployment(t, ctx, store, "failed", job)
+	require.NoError(t, err)
+	reserve(failed.Id)
+	_, err = store.(*databaser).ExecContext(ctx, `UPDATE deployments SET status='failed' WHERE id=$1`, failed.Id)
+	require.NoError(t, err)
 	state, err := ReadInstallationMaintenance(ctx, store)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, state.Executing)
-	require.EqualValues(t, 1, state.JobRunnerDeployments)
+	require.EqualValues(t, 2, state.JobRunnerDeployments)
 }
 
 func TestRetiredJobRunnersRejectEveryNewDeploymentMode(t *testing.T) {

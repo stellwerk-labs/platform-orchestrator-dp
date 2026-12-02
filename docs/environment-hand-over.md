@@ -243,8 +243,10 @@ From then on, every Runner type except `native-agent` is retired:
   the Environment over, then delete it again.
 - A Drift observation on a job Runner is answered `unsupported`.
 - Deployments created before the switch finish and their results count.
-  `job_runner_deployments` on the same resource shows how many still run; wait
-  until it is 0 before you uninstall job Runner workloads.
+  `job_runner_deployments` on the same resource shows how many may still run:
+  executing ones, and failed ones whose Runner job is still reserved because a
+  watchdog failure is no proof that the Runner stopped. Wait until it is 0
+  before you uninstall job Runner workloads.
 - The hand-over keeps working, so an Environment you missed can still be
   handed over afterwards.
 

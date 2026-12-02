@@ -14,7 +14,8 @@ job_runner_retired`, whose message names the hand-over to a native agent and
 Queued job requests are rejected when promoted, an Environment destroy ends in
 `delete_failed`, and job Runner observations are answered `unsupported`.
 Deployments created before the switch finish; `job_runner_deployments` counts
-them. The hand-over keeps working. See `docs/environment-hand-over.md`.
+those that may still run, including failed ones whose Runner job is still
+reserved. The hand-over keeps working. See `docs/environment-hand-over.md`.
 
 Migration 58 adds the switch. Its down migration refuses while job Runners are
 retired, and the switch itself cannot be cleared. The internal

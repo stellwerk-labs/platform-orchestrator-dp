@@ -124,8 +124,9 @@ The same resource retires job Runners: `PUT` with `{"job_runners_retired":
 true}` sets it for good, and `false` afterwards answers `409
 job_runner_retirement_irreversible`. A body may change `enabled`,
 `job_runners_retired` or both; every write advances the shared revision.
-`job_runner_deployments` counts the executing Deployments without a native
-target. Schema 58's down migration refuses while job Runners are retired.
+`job_runner_deployments` counts the job Runner Deployments that may still run:
+executing, or failed while their Runner job is still reserved, as a watchdog
+failure leaves them. Schema 58's down migration refuses while job Runners are retired.
 Once retired, every new Deployment on a job Runner is refused with `409
 job_runner_retired`, under the same row lock as maintenance: a queued request
 is rejected with that reason when it is promoted, and an Environment destroy

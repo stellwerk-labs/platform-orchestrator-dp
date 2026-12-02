@@ -22,7 +22,9 @@ type InstallationMaintenance struct {
 	UpdatedAt         time.Time  `json:"updated_at"`
 	UpdatedBy         *uuid.UUID `json:"updated_by"`
 	Executing         int64      `json:"executing_deployments"`
-	// JobRunnerDeployments counts the executing Deployments without a native target.
+	// JobRunnerDeployments counts the job Runner Deployments that may still
+	// run: executing, or failed while their Runner job is still reserved,
+	// which a watchdog failure leaves.
 	JobRunnerDeployments int64 `json:"job_runner_deployments"`
 	Queued               int64 `json:"queued_deployments"`
 	Runners              int64 `json:"runner_reservations"`
@@ -39,7 +41,8 @@ func ReadInstallationMaintenance(ctx context.Context, db Databaser) (Installatio
 	var out InstallationMaintenance
 	err = tx.QueryRowContext(ctx, `SELECT enabled,job_runners_retired,revision,updated_at,updated_by,
       (SELECT count(*) FROM deployments WHERE status='executing'),
-      (SELECT count(*) FROM deployments WHERE status='executing' AND native_target IS NULL),
+      (SELECT count(*) FROM (SELECT id FROM deployments WHERE status='executing' AND native_target IS NULL
+        UNION SELECT d.id FROM runner_job_reservations r JOIN deployments d ON d.id=r.deployment_id WHERE r.released_at IS NULL AND d.native_target IS NULL) job),
       (SELECT count(*) FROM environment_deployment_queue WHERE state='queued'),
       (SELECT count(*) FROM runner_job_reservations WHERE released_at IS NULL),
       (SELECT count(*) FROM deployment_admission_receipts WHERE core_settled_at IS NULL),
