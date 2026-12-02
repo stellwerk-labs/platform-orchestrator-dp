@@ -205,3 +205,7 @@ The native bootstrap recreates the Gateway and the Data Plane, and Compose may h
 ## 2026-12-02: Prove that a lock test bites
 
 A test that holds a lock must let the holder write what the lock guards, or it still passes when the check moves before the lock. When a mutation removes a lock, a stand-in handler that the test holds open keeps `httptest.Server.Close` waiting: release such holds in `t.Cleanup` so the mutated test fails instead of hanging.
+
+## 2026-12-02: The session scratchpad is shared between agents
+
+Another agent of the same session replaced a generic `mutate.sh` in the scratchpad root between two runs, and a mutation silently ran its script with the wrong arguments. Keep scripts, backups and env files in a subdirectory named after the task, and check the output format of a helper you did not just write.
