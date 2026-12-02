@@ -44,6 +44,20 @@ output "value" {
 }
 `
 
+// handoffMarkerModule is nativeMarkerModule whose creation takes 10 seconds, so
+// the job Runner is still applying it when the hand-over is refused. Later
+// applies find the resource and run no provisioner.
+const handoffMarkerModule = `resource "terraform_data" "marker" {
+  input = "applied"
+  provisioner "local-exec" {
+    command = "sleep 10"
+  }
+}
+output "value" {
+  value = terraform_data.marker.output
+}
+`
+
 // The whole journey of one ordinary deployment on the pipeline path: real Core,
 // real Data Plane, real Gateway and a real `runner rollout` worker with OpenTofu.
 func TestNativeAgentAppliesDefaultPipeline(t *testing.T) {
@@ -125,7 +139,7 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 
 	resourceType := MustCreateResourceType(t, control, org, "marker")
 	MustCreateModuleAndRule(t, control, org, cp.ModuleCreateBody{
-		Id: "marker", ResourceType: resourceType.Id, ModuleSource: "inline", ModuleSourceCode: ref.Ref(nativeMarkerModule),
+		Id: "marker", ResourceType: resourceType.Id, ModuleSource: "inline", ModuleSourceCode: ref.Ref(handoffMarkerModule),
 	})
 	actor := mustPinScopePrincipal(t, org,
 		pinScopeGrant{Scope: "env:" + environment.Uuid.String(), Permissions: []string{"deployment_write", "deployment_read"}},
