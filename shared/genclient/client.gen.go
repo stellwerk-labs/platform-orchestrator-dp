@@ -1854,7 +1854,7 @@ type EnvironmentHandoffBlocker struct {
 // EnvironmentHandoffRefusal A standard error whose code is the first blocker's; details lists every blocker.
 type EnvironmentHandoffRefusal struct {
 	Details struct {
-		// Blockers The Data Plane's blockers in check order, then Core's. Codes: already_handed_over_differently, target_not_qualified, current_runner_differs, environment_busy, outcome_unreconciled and Core's environment_not_active, environment_already_native_first, plugin_operation_open, rules_do_not_select_target and state_configuration_differs.
+		// Blockers The Data Plane's blockers in check order, then Core's. Codes: already_handed_over_differently, target_not_qualified, current_runner_differs, environment_busy, outcome_unreconciled and Core's environment_not_active, environment_already_native_first, plugin_operation_open, rules_do_not_select_target, state_configuration_differs and plugin_actor_forbidden, which refuses the actor who prepared the hand-over.
 		Blockers []EnvironmentHandoffBlocker `json:"blockers"`
 	} `json:"details"`
 

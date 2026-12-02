@@ -35,6 +35,10 @@ type handoffCore struct {
 	refuseWith string
 	loseAnswer bool
 	targetGone bool
+	// unavailable answers the next commit with 503 and commits nothing.
+	unavailable bool
+	// forbidden lists actors without runner_write, refused before a fresh commit.
+	forbidden map[uuid.UUID]bool
 	// hold stops the next commit until the test releases it.
 	hold *handoffHold
 }
@@ -122,12 +126,17 @@ func (c *handoffCore) handOver(w http.ResponseWriter, r *http.Request, id uuid.U
 	case stored != nil:
 		stored.Replayed, stored.DryRun = true, dryRun
 		c.reply(w, http.StatusOK, stored)
+	case c.forbidden[request.ActorId]:
+		c.reply(w, http.StatusForbidden, cp.Error{Error: "plugin_actor_forbidden", Message: "The actor no longer has the required capability and scope."})
 	case busy:
 		refuse(model.CodeEnvironmentBusy)
 	case c.refuseWith != "":
 		refuse(c.refuseWith)
 	case dryRun:
 		c.reply(w, http.StatusOK, answer)
+	case c.unavailable:
+		c.unavailable = false
+		w.WriteHeader(http.StatusServiceUnavailable)
 	default:
 		c.queue.set(func(queue *queueCore) {
 			queue.epoch++
@@ -311,6 +320,21 @@ func TestHandOverEnvironmentRunnerLiftsTheFenceWhenCoreRefuses(t *testing.T) {
 	require.Equal(t, []string{"rules_do_not_select_target"}, decodeHandoffRefusal(t, f.handOver(handoffBody(nil), f.actor)))
 	require.Empty(t, f.handoffState())
 	f.mustDeploy(queueBody(nil))
+}
+
+func TestHandOverEnvironmentRunnerLiftsTheFenceWhenCoreRefusesTheActor(t *testing.T) {
+	f, core, _ := newHandoffFixture(t)
+	core.set(func(c *handoffCore) { c.unavailable = true })
+	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
+	require.Equal(t, model.StateCustodyHandoffPrepared, f.handoffState())
+
+	// The actor who prepared it has lost runner_write; another operator repeats it.
+	core.set(func(c *handoffCore) { c.forbidden = map[uuid.UUID]bool{f.actor: true} })
+	operator := uuid.New()
+	require.Equal(t, []string{"plugin_actor_forbidden"}, decodeHandoffRefusal(t, f.handOver(handoffBody(nil), operator)))
+	require.Empty(t, f.handoffState(), "Core committed nothing, so the fence lifts")
+	handoff := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"reason": "start it again"}), operator), http.StatusCreated)
+	require.Equal(t, operator, handoff.ActorId)
 }
 
 func TestHandOverEnvironmentRunnerListsEveryBlockerOnBothSides(t *testing.T) {

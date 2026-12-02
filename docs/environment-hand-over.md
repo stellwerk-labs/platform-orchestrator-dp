@@ -68,8 +68,10 @@ record stays prepared and the Environment fenced. Repeating the hand-over to
 the same Runner, by any user allowed to make it, sends the stored request to
 Core unchanged, without resolving the Runners again: Core replays its record
 or decides now, and the Data Plane follows. The record keeps the original actor
-and reason. If Core refuses that actor, who has lost `runner_write` since, the
-Environment stays fenced until the actor has it again. The hand-over's ID
+and reason. If Core refuses that actor because they lost `runner_write` since
+(`plugin_actor_forbidden`), the prepared record is removed as on any other
+refusal, and anyone with `runner_write` can start a new hand-over. The
+hand-over's ID
 derives from the organization, the Environment and the target Runner.
 
 One attempt per Environment runs at a time, from preparing to Core's answer:

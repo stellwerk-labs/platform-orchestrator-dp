@@ -230,8 +230,9 @@ func (s *Server) checkHandoffWithCore(ctx context.Context, h model.StateCustodyH
 }
 
 // commitHandoff asks Core to commit the prepared hand-over h and records
-// Core's answer. Only Core's refusal lifts the fence: after any other failure
-// Core may still have committed, so h stays prepared until a retry learns it.
+// Core's answer. Only Core's refusal, of the hand-over or of its actor, lifts
+// the fence: after any other failure Core may still have committed, so h stays
+// prepared until a retry learns it.
 func (s *Server) commitHandoff(ctx context.Context, h model.StateCustodyHandoff) (HandOverEnvironmentRunnerResponseObject, error) {
 	logger := hlogger.TraceScopedLoggerFromCtx(s.Logger, ctx).With(zap.String("org_id", h.OrgID), zap.String("environment_uuid", h.EnvironmentID.String()))
 	answer, err := s.DeploymentAdmissions.handOverCustody(ctx, h, false)
@@ -292,6 +293,11 @@ func handoffRefusal(blockers []model.ErrConflict) HandOverEnvironmentRunner409JS
 	return refusal
 }
 
+// coreActorForbidden is Core's refusal of the actor a hand-over records. Core
+// replays a committed hand-over before it checks the actor and checks the actor
+// before it writes, so the refusal is conclusive like a conflict.
+const coreActorForbidden = "plugin_actor_forbidden"
+
 // handOverCustody asks Core to commit h, or with dryRun only to check it.
 // Core's refusal is a conflict carrying Core's code; any other failure leaves
 // Core's answer unknown and is ErrDeploymentAdmissionUnavailable.
@@ -305,6 +311,9 @@ func (s *OrdinaryDeploymentAdmissionService) handOverCustody(ctx context.Context
 	}
 	if response.StatusCode() == http.StatusConflict && response.JSON409 != nil {
 		return nil, model.NewErrCodedConflict(response.JSON409.Error, response.JSON409.Message)
+	}
+	if response.StatusCode() == http.StatusForbidden && response.JSON403 != nil && response.JSON403.Error == coreActorForbidden {
+		return nil, model.NewErrCodedConflict(coreActorForbidden, "Core refused the actor who prepared the hand-over: "+response.JSON403.Message)
 	}
 	answer := response.JSON200
 	if response.StatusCode() == http.StatusCreated {
