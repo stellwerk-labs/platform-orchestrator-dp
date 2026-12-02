@@ -209,3 +209,7 @@ A test that holds a lock must let the holder write what the lock guards, or it s
 ## 2026-12-02: The session scratchpad is shared between agents
 
 Another agent of the same session replaced a generic `mutate.sh` in the scratchpad root between two runs, and a mutation silently ran its script with the wrong arguments. Keep scripts, backups and env files in a subdirectory named after the task, and check the output format of a helper you did not just write.
+
+## 2026-12-02: Settings and platform permissions in the end-to-end stack
+
+The stack's public router publishes no `/platform-settings/*` route; call the Data Plane through `INTERNAL_DP_URL`. IAM grants `platform_settings_*` only to configured holders that exist as users, so a fixed UUID in `score.iam.yaml` alone answers 403. Environment deletion removes its Deployments, so assert who destroyed it by the result on NATS (`po.v1.orgs.<org>.runners.*.events.deployment-result`); the subject's Runner segment is not the Runner ID. Recreating the Data Plane on a running stack needs `bootstrap-admission.py --native-agent` again (it carries the override) and a CoreDNS restart. `t.Context()` is already canceled in `t.Cleanup`; use `context.Background()` there.
