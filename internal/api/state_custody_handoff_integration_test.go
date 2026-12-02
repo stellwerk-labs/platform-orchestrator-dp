@@ -414,7 +414,7 @@ func TestHandOverEnvironmentRunnerNamesTheRemedyOfEachUnprovenStop(t *testing.T)
 	require.Equal(t, []string{model.CodeOutcomeUnreconciled, model.CodeHandoffRunnerStopUnproven}, decodeHandoffRefusal(t, response))
 	var refusal EnvironmentHandoffRefusal
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &refusal))
-	require.Contains(t, refusal.Details.Blockers[0].Message, "acknowledge its outcome")
+	require.Contains(t, refusal.Details.Blockers[0].Message, "acknowledge it once")
 	require.Contains(t, refusal.Details.Blockers[1].Message, "attest in the hand-over")
 
 	f.exec(`UPDATE deployment_dispatch_budgets SET first_attempt_at=now()-interval '2 hours', deadline=now()-interval '1 hour' WHERE deployment_id=$1`, plugin.Id)
