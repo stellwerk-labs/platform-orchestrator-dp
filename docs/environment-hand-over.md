@@ -218,5 +218,39 @@ deploy, rollback and destroy Deployment. If one has none, put its ID into
   or changing its state configuration leaves the Environment undeployable, and
   there is no supported way out: a second hand-over is refused.
 
+## Retiring job Runners
+
+The hand-over is how an installation leaves job Runners behind. Once every
+Environment that a job Runner deployed is handed over, an operator with
+`platform_settings_write` retires job Runners for good:
+
+```text
+PUT /platform-settings/deployments
+If-Match: "<revision from the preceding GET>"
+{"job_runners_retired": true}
+```
+
+From then on, every Runner type except `native-agent` is retired:
+
+- Every new Deployment on a job Runner is refused with `409
+  job_runner_retired`. The message names the Runner, this path and `octl
+  environments hand-over-runner <project> <environment> --runner <agent>`.
+  That covers deploys, plans, rollbacks, retained plans, redeploys and plugin
+  dispatches.
+- A queued request on a job Runner is rejected with reason
+  `job_runner_retired` when it is promoted.
+- An Environment destroy ends in `delete_failed` with the same message. Hand
+  the Environment over, then delete it again.
+- A Drift observation on a job Runner is answered `unsupported`.
+- Deployments created before the switch finish and their results count.
+  `job_runner_deployments` on the same resource shows how many still run; wait
+  until it is 0 before you uninstall job Runner workloads.
+- The hand-over keeps working, so an Environment you missed can still be
+  handed over afterwards.
+
+The switch cannot be undone: `{"job_runners_retired": false}` answers `409
+job_runner_retirement_irreversible`, and schema 58's down migration refuses
+while it is set.
+
 Schema 57's down migration refuses while any hand-over exists. The path needs a
 public route to the Data Plane (`score.yaml`), next to its other routes.
