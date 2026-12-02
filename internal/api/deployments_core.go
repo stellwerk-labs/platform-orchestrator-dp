@@ -342,6 +342,22 @@ type compiledDeployment struct {
 	ModuleProviderCount       int
 }
 
+// assignEnvironmentRunner asks Core to choose the Runner of an Environment
+// that has none. Core's refusal keeps its code, such as job_runner_retired.
+func assignEnvironmentRunner(ctx context.Context, cp platformorchestratorcp.ClientWithResponsesInterface, org, project, env string) (string, error) {
+	r, err := cp.UpdateRunnerInAnEnvironmentWithResponse(ctx, org, project, env, &platformorchestratorcp.UpdateRunnerInAnEnvironmentParams{})
+	if err != nil {
+		return "", errors.Wrap(err, "failed to update runner in environment")
+	}
+	switch {
+	case r.StatusCode() == http.StatusConflict && r.JSON409 != nil:
+		return "", model.NewErrCodedConflict(r.JSON409.Error, r.JSON409.Message)
+	case r.StatusCode() != http.StatusOK || r.JSON200 == nil:
+		return "", errors.Errorf("unexpected status code when updating runner in environment: %s: %s", r.Status(), string(r.Body))
+	}
+	return r.JSON200.RunnerId, nil
+}
+
 func compileDeployment(
 	ctx context.Context, logger *zap.Logger, orgId, projectId, envId string,
 	env platformorchestratorcp.Environment, manifest DeploymentManifest, dryRun bool,
@@ -358,15 +374,11 @@ func compileDeployment(
 		return compiledDeployment{}, model.NewErrConflict("environment has no assigned runner for planning")
 	}
 	if env.RunnerId == nil {
-		if r, err := cp.UpdateRunnerInAnEnvironmentWithResponse(ctx, orgId, projectId, envId, &platformorchestratorcp.UpdateRunnerInAnEnvironmentParams{}); err != nil {
-			return compiledDeployment{}, errors.Wrap(err, "failed to update runner in environment")
-		} else if r.StatusCode() == http.StatusConflict {
-			return compiledDeployment{}, model.NewErrConflict(r.JSON409.Message)
-		} else if r.StatusCode() != http.StatusOK {
-			return compiledDeployment{}, errors.Errorf("unexpected status code when updating runner in environment: %s: %s", r.Status(), string(r.Body))
-		} else {
-			env.RunnerId = ref.Ref(r.JSON200.RunnerId)
+		runner, err := assignEnvironmentRunner(ctx, cp, orgId, projectId, envId)
+		if err != nil {
+			return compiledDeployment{}, err
 		}
+		env.RunnerId = &runner
 	}
 
 	var lastDeploymentId uuid.UUID

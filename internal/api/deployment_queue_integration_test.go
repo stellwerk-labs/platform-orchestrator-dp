@@ -504,6 +504,17 @@ func TestQueuedJobDeploymentIsRejectedOnceJobRunnersRetire(t *testing.T) {
 	f.requireError(f.deploy(queueBody(nil)), http.StatusConflict, model.CodeJobRunnerRetired)
 }
 
+func TestDeploymentKeepsCoresRefusalToChooseARunner(t *testing.T) {
+	f := newQueueFixture(t, DeploymentQueueConfig{})
+	f.core.set(func(c *queueCore) {
+		c.runnerRefusal = &coreapi.N409Conflict{Error: model.CodeJobRunnerRetired,
+			Message: "The Runner rules for this Environment select job Runner 'old', and job Runners are retired in this installation; point the rules at a native agent."}
+	})
+	response := f.deploy(queueBody(nil))
+	f.requireError(response, http.StatusConflict, model.CodeJobRunnerRetired)
+	require.Contains(t, response.Body.String(), "point the rules at a native agent")
+}
+
 func TestDeploymentQueueUnreconciledPluginFailureRejectsWaitingWorkAndAcknowledgementStartsNothing(t *testing.T) {
 	for _, path := range []string{"promotion", "acknowledgement"} {
 		t.Run(path, func(t *testing.T) {

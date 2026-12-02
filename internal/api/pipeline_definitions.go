@@ -349,14 +349,11 @@ func findPublishedPipelineChoice(choices *p.PipelineChoices, selection *model.Pi
 }
 func (s *Server) requestedPipelineRunner(ctx context.Context, org string, env *cp.Environment) (*cp.Runner, error) {
 	if env.RunnerId == nil {
-		response, err := s.ControlPlaneClient.UpdateRunnerInAnEnvironmentWithResponse(ctx, org, env.ProjectId, env.Id, &cp.UpdateRunnerInAnEnvironmentParams{})
+		runner, err := assignEnvironmentRunner(ctx, s.ControlPlaneClient, org, env.ProjectId, env.Id)
 		if err != nil {
 			return nil, err
 		}
-		if response.JSON200 == nil {
-			return nil, model.NewErrConflict("Runner selection unavailable")
-		}
-		env.RunnerId = &response.JSON200.RunnerId
+		env.RunnerId = &runner
 	}
 	response, err := s.ControlPlaneClient.GetRunnerWithResponse(ctx, org, *env.RunnerId)
 	if err != nil {

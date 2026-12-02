@@ -30,6 +30,7 @@ import (
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/api/middleware"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/model"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/opt"
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/ref"
 )
 
 const (
@@ -58,6 +59,8 @@ type queueCore struct {
 	deny                map[uuid.UUID]string
 	onAuthorize         func(admissionID uuid.UUID)
 	epoch               int64
+	// runnerRefusal leaves the Environment without a Runner, and Core refuses to choose one with it.
+	runnerRefusal *coreapi.N409Conflict
 }
 
 type queueCoreGuard struct {
@@ -75,11 +78,15 @@ func (c *queueCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	c.mu.Lock()
 	status, gone, native, planApply, storageNamespace, nativeFirstEligible := c.status, c.gone, c.native, c.planApply, c.storageNamespace, c.nativeFirstEligible
+	refusal := c.runnerRefusal
 	if storageNamespace == "" {
 		storageNamespace = "test"
 	}
 	c.mu.Unlock()
-	runner := queueRunner
+	runner := ref.Ref(queueRunner)
+	if refusal != nil {
+		runner = nil
+	}
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/internal/orgs/"+queueOrg:
 		assert.NoError(c.t, json.NewEncoder(w).Encode(coreapi.Organization{Id: queueOrg}))
@@ -91,7 +98,10 @@ func (c *queueCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"error":"HTTP-404","message":"environment not found"}`))
 			return
 		}
-		assert.NoError(c.t, json.NewEncoder(w).Encode(coreapi.Environment{Id: queueEnv, ProjectId: queueProject, ProjectUuid: &c.projectUUID, Uuid: c.envUUID, RunnerId: &runner, Status: status, NativeFirstEligible: nativeFirstEligible}))
+		assert.NoError(c.t, json.NewEncoder(w).Encode(coreapi.Environment{Id: queueEnv, ProjectId: queueProject, ProjectUuid: &c.projectUUID, Uuid: c.envUUID, RunnerId: runner, Status: status, NativeFirstEligible: nativeFirstEligible}))
+	case r.Method == http.MethodPost && r.URL.Path == "/orgs/"+queueOrg+"/projects/"+queueProject+"/envs/"+queueEnv+"/actions/refresh_runner" && refusal != nil:
+		w.WriteHeader(http.StatusConflict)
+		assert.NoError(c.t, json.NewEncoder(w).Encode(refusal))
 	case r.Method == http.MethodGet && r.URL.Path == "/orgs/"+queueOrg+"/runners/"+queueRunner:
 		var storage coreapi.StateStorageConfiguration
 		assert.NoError(c.t, storage.FromK8sStorageConfiguration(coreapi.K8sStorageConfiguration{Namespace: storageNamespace}))
