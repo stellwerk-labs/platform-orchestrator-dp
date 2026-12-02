@@ -513,6 +513,14 @@ func TestDeploymentKeepsCoresRefusalToChooseARunner(t *testing.T) {
 	response := f.deploy(queueBody(nil))
 	f.requireError(response, http.StatusConflict, model.CodeJobRunnerRetired)
 	require.Contains(t, response.Body.String(), "point the rules at a native agent")
+
+	// Core's other codes are not the Data Plane's contract.
+	f.core.set(func(c *queueCore) {
+		c.runnerRefusal = &coreapi.N409Conflict{Error: "environment_not_active", Message: "The Environment is being deleted."}
+	})
+	response = f.deploy(queueBody(nil))
+	f.requireError(response, http.StatusConflict, "HTTP-409")
+	require.Contains(t, response.Body.String(), "The Environment is being deleted.")
 }
 
 func TestDeploymentQueueUnreconciledPluginFailureRejectsWaitingWorkAndAcknowledgementStartsNothing(t *testing.T) {

@@ -345,15 +345,18 @@ type compiledDeployment struct {
 // assignEnvironmentRunner asks Core to choose the Runner of an Environment
 // that has none and answers the Environment as Core then has it: choosing a
 // native agent adopts the Environment, which makes it Native-first. Core's
-// refusal keeps its code, such as job_runner_retired.
+// refusal because job Runners are retired keeps its code; any other refusal
+// is a plain conflict with Core's message.
 func assignEnvironmentRunner(ctx context.Context, cp platformorchestratorcp.ClientWithResponsesInterface, org, project, env string) (*platformorchestratorcp.Environment, error) {
 	r, err := cp.UpdateRunnerInAnEnvironmentWithResponse(ctx, org, project, env, &platformorchestratorcp.UpdateRunnerInAnEnvironmentParams{})
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to update runner in environment")
 	}
 	switch {
+	case r.StatusCode() == http.StatusConflict && r.JSON409 != nil && r.JSON409.Error == model.CodeJobRunnerRetired:
+		return nil, model.NewErrCodedConflict(model.CodeJobRunnerRetired, r.JSON409.Message)
 	case r.StatusCode() == http.StatusConflict && r.JSON409 != nil:
-		return nil, model.NewErrCodedConflict(r.JSON409.Error, r.JSON409.Message)
+		return nil, model.NewErrConflict(r.JSON409.Message)
 	case r.StatusCode() != http.StatusOK || r.JSON200 == nil:
 		return nil, errors.Errorf("unexpected status code when updating runner in environment: %s: %s", r.Status(), string(r.Body))
 	}
