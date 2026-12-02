@@ -347,8 +347,8 @@ type compiledDeployment struct {
 // native agent adopts the Environment, which makes it Native-first. Core's
 // refusal because job Runners are retired keeps its code; any other refusal
 // is a plain conflict with Core's message.
-func assignEnvironmentRunner(ctx context.Context, cp platformorchestratorcp.ClientWithResponsesInterface, org, project, env string) (*platformorchestratorcp.Environment, error) {
-	r, err := cp.UpdateRunnerInAnEnvironmentWithResponse(ctx, org, project, env, &platformorchestratorcp.UpdateRunnerInAnEnvironmentParams{})
+func assignEnvironmentRunner(ctx context.Context, cp platformorchestratorcp.ClientWithResponsesInterface, org string, env platformorchestratorcp.Environment) (*platformorchestratorcp.Environment, error) {
+	r, err := cp.UpdateRunnerInAnEnvironmentWithResponse(ctx, org, env.ProjectId, env.Id, &platformorchestratorcp.UpdateRunnerInAnEnvironmentParams{})
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to update runner in environment")
 	}
@@ -360,12 +360,15 @@ func assignEnvironmentRunner(ctx context.Context, cp platformorchestratorcp.Clie
 	case r.StatusCode() != http.StatusOK || r.JSON200 == nil:
 		return nil, errors.Errorf("unexpected status code when updating runner in environment: %s: %s", r.Status(), string(r.Body))
 	}
-	assigned, err := cp.GetEnvironmentWithResponse(ctx, org, project, env)
+	assigned, err := cp.GetEnvironmentWithResponse(ctx, org, env.ProjectId, env.Id)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get environment")
 	}
 	if assigned.StatusCode() != http.StatusOK || assigned.JSON200 == nil || assigned.JSON200.RunnerId == nil {
 		return nil, errors.Errorf("unexpected Environment after Core chose its Runner: %s", assigned.Status())
+	}
+	if assigned.JSON200.Uuid != env.Uuid {
+		return nil, model.NewErrConflict("the Environment was replaced while Core chose its Runner")
 	}
 	return assigned.JSON200, nil
 }
@@ -386,7 +389,7 @@ func compileDeployment(
 		return compiledDeployment{}, model.NewErrConflict("environment has no assigned runner for planning")
 	}
 	if env.RunnerId == nil {
-		assigned, err := assignEnvironmentRunner(ctx, cp, orgId, projectId, envId)
+		assigned, err := assignEnvironmentRunner(ctx, cp, orgId, env)
 		if err != nil {
 			return compiledDeployment{}, err
 		}

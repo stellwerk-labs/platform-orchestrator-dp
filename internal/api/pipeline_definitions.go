@@ -349,7 +349,7 @@ func findPublishedPipelineChoice(choices *p.PipelineChoices, selection *model.Pi
 }
 func (s *Server) requestedPipelineRunner(ctx context.Context, org string, env *cp.Environment) (*cp.Runner, error) {
 	if env.RunnerId == nil {
-		assigned, err := assignEnvironmentRunner(ctx, s.ControlPlaneClient, org, env.ProjectId, env.Id)
+		assigned, err := assignEnvironmentRunner(ctx, s.ControlPlaneClient, org, *env)
 		if err != nil {
 			return nil, err
 		}

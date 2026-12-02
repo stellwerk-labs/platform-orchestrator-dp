@@ -523,6 +523,15 @@ func TestDeploymentKeepsCoresRefusalToChooseARunner(t *testing.T) {
 	require.Contains(t, response.Body.String(), "The Environment is being deleted.")
 }
 
+func TestDeploymentRefusesAnEnvironmentReplacedWhileCoreChoseItsRunner(t *testing.T) {
+	f := newQueueFixture(t, DeploymentQueueConfig{})
+	f.core.set(func(c *queueCore) { c.replacement = ref.Ref(uuid.New()) })
+	response := f.deploy(queueBody(nil))
+	f.requireError(response, http.StatusConflict, "HTTP-409")
+	require.Contains(t, response.Body.String(), "replaced while Core chose its Runner")
+	require.Empty(t, f.deployments())
+}
+
 func TestDeploymentQueueUnreconciledPluginFailureRejectsWaitingWorkAndAcknowledgementStartsNothing(t *testing.T) {
 	for _, path := range []string{"promotion", "acknowledgement"} {
 		t.Run(path, func(t *testing.T) {
