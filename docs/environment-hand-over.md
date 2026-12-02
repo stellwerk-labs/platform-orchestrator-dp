@@ -80,7 +80,12 @@ those of the job Runner's last successful Deployment.
   the actor who prepared the hand-over; its prepared record is then removed.
 - `403`: the caller lacks `runner_write`, or attests without
   `deployment.outcome.acknowledge`.
-- `503`: Core could not be asked, or its answer is unknown; repeat the request.
+- `503` `deployment_admission_unavailable`: Core could not be asked and
+  nothing is prepared; retry after recovery.
+- `503` `handoff_outcome_unknown`: the hand-over is prepared and fences the
+  Environment, but its outcome is not recorded, because Core did not answer or
+  the Data Plane could not record Core's answer. Repeating the same request
+  finishes or clears it.
 
 A target the Data Plane cannot qualify, or an Environment without a current
 Runner, is refused before Core is asked: the request to Core needs both.
@@ -96,7 +101,8 @@ Runner, is refused before Core is asked: the request to Core needs both.
 
 If Core refuses with 409, the prepared record is removed and the Environment
 deploys as before. After any other failure Core may have committed, so the
-record stays prepared and the Environment fenced. Repeating the hand-over to
+record stays prepared, the Environment fenced, and the answer is
+`handoff_outcome_unknown`. Repeating the hand-over to
 the same Runner, by any user allowed to make it, sends the stored request to
 Core unchanged, without resolving the Runners again: Core replays its record
 or decides now, and the Data Plane follows. The record keeps the original actor

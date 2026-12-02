@@ -25,9 +25,18 @@ import (
 // retry names the same hand-over and Core can replay its answer.
 var custodyHandoffNamespace = uuid.MustParse("e3293f65-dec5-4b48-afa2-e6741444a891")
 
-// handoffUnavailable answers when Core could not be asked or did not answer.
+// handoffUnavailable answers when Core could not be asked and nothing is prepared.
 func handoffUnavailable(message string) error {
 	return &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "deployment_admission_unavailable", Message: message}
+}
+
+// handoffOutcomeUnknown answers when the hand-over h is prepared, so the
+// Environment is fenced, but its outcome is not recorded: Core did not
+// answer, or the Data Plane could not record Core's answer.
+func handoffOutcomeUnknown(h model.StateCustodyHandoff) error {
+	return &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "handoff_outcome_unknown", Message: fmt.Sprintf(
+		"the outcome of the hand-over to Runner '%s' is unknown: it is prepared and the Environment is fenced; repeating the same request finishes or clears it",
+		h.NativeTarget.RunnerId)}
 }
 
 // HandOverEnvironmentRunner hands an Environment from its current Runner to one
@@ -254,12 +263,17 @@ func custodyHandoffID(org string, environment, runner uuid.UUID) uuid.UUID {
 }
 
 // checkHandoffWithCore adds Core's verdict to the Data Plane's blockers;
-// neither side writes anything.
+// neither side writes anything. h is prepared when the dry run repeats a
+// hand-over an earlier request left fenced.
 func (s *Server) checkHandoffWithCore(ctx context.Context, h model.StateCustodyHandoff, blockers []model.ErrConflict) (HandOverEnvironmentRunnerResponseObject, error) {
 	_, err := s.DeploymentAdmissions.handOverCustody(ctx, h, true)
-	if conflict, ok := model.IsErrConflict(err); ok {
+	conflict, refused := model.IsErrConflict(err)
+	switch {
+	case refused:
 		blockers = append(blockers, conflict)
-	} else if err != nil {
+	case err != nil && h.State == model.StateCustodyHandoffPrepared:
+		return nil, handoffOutcomeUnknown(h)
+	case err != nil:
 		return nil, handoffUnavailable("Deployment admission is unavailable; retry after recovery")
 	}
 	if len(blockers) > 0 {
@@ -279,13 +293,14 @@ func (s *Server) commitHandoff(ctx context.Context, h model.StateCustodyHandoff)
 		if err := s.inTx(ctx, func(tx model.Tx) error {
 			return model.DiscardStateCustodyHandoff(ctx, tx, h.OrgID, h.EnvironmentID, h.HandoffID)
 		}); err != nil {
-			return nil, err
+			logger.Error("Core refused the hand-over, but the Data Plane could not lift its fence", zap.Error(err))
+			return nil, handoffOutcomeUnknown(h)
 		}
 		return handoffRefusal([]model.ErrConflict{conflict}), nil
 	}
 	if err != nil {
 		logger.Warn("Core did not answer the hand-over; the Environment stays fenced", zap.Error(err))
-		return nil, handoffUnavailable("Core did not confirm the hand-over; the Environment stays fenced until the identical request is repeated")
+		return nil, handoffOutcomeUnknown(h)
 	}
 	var committed *model.StateCustodyHandoff
 	if err := s.inTx(ctx, func(tx model.Tx) error {
@@ -296,7 +311,7 @@ func (s *Server) commitHandoff(ctx context.Context, h model.StateCustodyHandoff)
 		// A repetition commits the still prepared record; a missing one needs the
 		// repair in docs/environment-hand-over.md.
 		logger.Error("Core committed the hand-over, but the Data Plane could not record it", zap.String("handoff_id", h.HandoffID.String()), zap.Error(err))
-		return nil, err
+		return nil, handoffOutcomeUnknown(h)
 	}
 	logger.Info("Environment custody handed over", zap.String("from_runner_id", h.FromRunnerID), zap.String("runner_id", h.NativeTarget.RunnerId))
 	return HandOverEnvironmentRunner201JSONResponse(handoffToAPI(*committed, false, false)), nil

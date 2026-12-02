@@ -35,7 +35,7 @@ type handoffCore struct {
 	refuseWith string
 	loseAnswer bool
 	targetGone bool
-	// unavailable answers the next commit with 503 and commits nothing.
+	// unavailable answers the next request with 503 and records nothing.
 	unavailable bool
 	// forbidden lists actors without runner_write, refused before a fresh commit.
 	forbidden map[uuid.UUID]bool
@@ -110,6 +110,11 @@ func (c *handoffCore) handOver(w http.ResponseWriter, r *http.Request, id uuid.U
 	busy := len(c.queue.unsettledGuards()) > 0
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.unavailable {
+		c.unavailable = false
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	c.requests = append(c.requests, request)
 	answer := cp.EnvironmentCustodyHandoff{HandoffId: id, ProjectUuid: request.ProjectUuid, EnvironmentUuid: request.EnvironmentUuid,
 		FromRunnerId: queueRunner, FromRunnerUuid: request.FromRunnerUuid, NativeTarget: request.NativeTarget, ActorId: request.ActorId,
@@ -134,9 +139,6 @@ func (c *handoffCore) handOver(w http.ResponseWriter, r *http.Request, id uuid.U
 		refuse(c.refuseWith)
 	case dryRun:
 		c.reply(w, http.StatusOK, answer)
-	case c.unavailable:
-		c.unavailable = false
-		w.WriteHeader(http.StatusServiceUnavailable)
 	default:
 		c.queue.set(func(queue *queueCore) {
 			queue.epoch++
@@ -298,11 +300,18 @@ func TestHandOverEnvironmentRunnerCommitsOnceAndReplays(t *testing.T) {
 
 func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
+	dryRun := handoffBody(map[string]any{"dry_run": true})
+	core.set(func(c *handoffCore) { c.unavailable = true })
+	f.requireError(f.handOver(dryRun, f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
 	core.set(func(c *handoffCore) { c.loseAnswer = true })
-	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
+	unknown := f.handOver(handoffBody(nil), f.actor)
+	f.requireError(unknown, http.StatusServiceUnavailable, "handoff_outcome_unknown")
+	require.Contains(t, unknown.Body.String(), "Runner 'native_pool'")
 	require.Equal(t, model.StateCustodyHandoffPrepared, f.handoffState(), "Core may have committed, so the Environment stays fenced")
+	core.set(func(c *handoffCore) { c.unavailable = true })
+	f.requireError(f.handOver(dryRun, f.actor), http.StatusServiceUnavailable, "handoff_outcome_unknown")
 	// A dry run shows the fence instead of a clean pass.
-	fenced := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"dry_run": true}), f.actor), http.StatusOK)
+	fenced := decodeHandoff(t, f.handOver(dryRun, f.actor), http.StatusOK)
 	require.True(t, fenced.DryRun)
 	prepared := EnvironmentHandoffStatePrepared
 	require.Equal(t, &prepared, fenced.State)
@@ -338,6 +347,19 @@ func TestHandOverEnvironmentRunnerRunsOneAttemptAtATime(t *testing.T) {
 	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoffState())
 }
 
+func TestHandOverEnvironmentRunnerKeepsTheFenceWhenItCannotRecordCoresCommit(t *testing.T) {
+	f, core, _ := newHandoffFixture(t)
+	wait, release := core.holdNextCommit(t)
+	answer := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answer <- f.handOver(handoffBody(nil), f.actor) }()
+	wait()
+	// The prepared record disappears while Core commits.
+	f.exec(`DELETE FROM state_custody_handoffs WHERE environment_id=$1`, f.core.envUUID)
+	release()
+	f.requireError(<-answer, http.StatusServiceUnavailable, "handoff_outcome_unknown")
+	require.NotNil(t, core.committedEpoch(custodyHandoffID(queueOrg, f.core.envUUID, *qualifiedNativeRunner(t).Uuid)))
+}
+
 func TestHandOverEnvironmentRunnerLiftsTheFenceWhenCoreRefuses(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
 	core.set(func(c *handoffCore) { c.refuseWith = "rules_do_not_select_target" })
@@ -349,7 +371,7 @@ func TestHandOverEnvironmentRunnerLiftsTheFenceWhenCoreRefuses(t *testing.T) {
 func TestHandOverEnvironmentRunnerLiftsTheFenceWhenCoreRefusesTheActor(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
 	core.set(func(c *handoffCore) { c.unavailable = true })
-	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
+	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "handoff_outcome_unknown")
 	require.Equal(t, model.StateCustodyHandoffPrepared, f.handoffState())
 
 	// The actor who prepared it has lost runner_write; another operator repeats it.
@@ -395,7 +417,7 @@ func TestGetEnvironmentRunnerHandoffShowsTheFenceToReaders(t *testing.T) {
 	}
 	f.requireError(read(f.actor), http.StatusNotFound, "HTTP-404")
 	core.set(func(c *handoffCore) { c.unavailable = true })
-	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
+	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "handoff_outcome_unknown")
 
 	reader, stranger := uuid.New(), uuid.New()
 	f.iam.onlyDeploymentRead(reader)

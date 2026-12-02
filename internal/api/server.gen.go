@@ -6449,7 +6449,7 @@ func (response HandOverEnvironmentRunner409JSONResponse) VisitHandOverEnvironmen
 	return err
 }
 
-type HandOverEnvironmentRunner503JSONResponse struct{ N503UnavailableJSONResponse }
+type HandOverEnvironmentRunner503JSONResponse Error
 
 func (response HandOverEnvironmentRunner503JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
 
@@ -8070,11 +8070,14 @@ var swaggerSpec = []string{
 	"qMo4PKSGTezQdkthUr5dOQQrG6bWkKIrBSM5hQ7FlQGDXHGRyiuLF0ybWQZ142fuLGfubKGYL9gnkbE0",
 	"2Q1UGfPs5WrFk5VDFO2WazW1XoaDO6b6QgMA7dVAnkG4meJPiiUrllxon0vt8pbBkncl7AISKVIvLdG1",
 	"xNizdWX2cgBVRcY8p8fk0GwTaI5T8kL4yQcxq0DptAtCq7jrMuxeoeQXOfd3HLwgi0JTjGT0MApQfW5x",
-	"2d1Eu/c7Go2xvjp0uNcpAdOWew2N5pYlF8LeLhGz92+0Q+onjnH7ML0aaSpT0T1Ogvdi42hElskrrPy8",
-	"pheMcDMmmnlvjiuWV/p6JJ4gwgTSOhj1BjZcsRNVPH9HiMB5o7tBCuxYonnq6uj5a8y1v1lWGGpJANSQ",
-	"tdQGkD9AWBjAQpomF23BwHKwF5dMtaSDP69YcPO2xbZEUDXq/6hmxeGiSQP/ufYkg4qS4nqkLkVa8lkp",
-	"otqdfD72mYsBupW2SvQLIRUln3l0h+9u3G45dN8uybi+qfoGatdvTGimJbp223BZ0bRkBv8GWfa3dlWA",
-	"QWxH1EpRexKSRMQwdwIfIRX/WydehuTXXySLKDUp16KTJf2F8IVJvJYoFnxZICHuVr0/fPh/AQAA//8=",
+	"2d1Eu/c7Go2xvjp0uNcpKU1bPkida1IIe7dEzNq/0Q6lyWcPDu/BKcrFYlZZWuHLz584pu5D+Gpkq0xT",
+	"9/gKno2Nox9ZJq+wKvSaXjDCzZho5j09rpBe6QeSeLoIL0j5YNQb39AF4MQYz/sRWoAL6IqQAruZaJ66",
+	"Gnv+inPtb50VlFrSATVkLbWBixEgMwxgT4EmF22hwXK3F5dMtSSHP6/IcPN2x7a0UDXx/6gmx+FiSwP/",
+	"ufbkhIqSGnukLsVd8lkpvtqdfD72WY0BupV2TPQZIYUln3l0h+9u3KY5dN8uAbm+qfoGatdvTGimJbp9",
+	"23BZ0bRkFP8GGfi3dlWAeWxH1EqJexKSRMQwdwIuTf92K9ig/y9QZ0vpaVZU6f+PkRMkcA1cMxCqL5zq",
+	"F2zAoxB0BFEblw5vt2VZw9S5GzsY2+MG+gbjwTzAG3VbPpkXJvQa+uK1HpiVJxg2kXLcAnIwf+sDFl/t",
+	"0l14x+fxgybzBV7rb9GCC65XTEOfLcstLbPcubz1t04hCJmiJ2/2+tb0EnvJ7eYL4UvJeL1eLPiyQPbY",
+	"bSz58OH/BQAA//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

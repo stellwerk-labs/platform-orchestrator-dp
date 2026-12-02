@@ -134,9 +134,9 @@ paths:
         hand-over as prepared, which refuses every new Deployment of the Environment, and asks Core to commit it.
         Core rechecks the actor and its own preconditions, among them that the Runner rules select exactly the target.
         On commit the Environment deploys only through the target and never again through a job Runner. A refusal
-        lists every Data Plane blocker and Core's first failed precondition. When Core's answer is unknown the
-        Environment stays fenced; repeating the hand-over to the same Runner, by any user allowed to make it, sends the
-        stored request to Core again and learns its answer. With dry_run every check runs on both sides and nothing is
+        lists every Data Plane blocker and Core's first failed precondition. When the outcome is unknown the
+        Environment stays fenced (503 handoff_outcome_unknown); repeating the hand-over to the same Runner, by any
+        user allowed to make it, sends the stored request to Core again and learns its answer. With dry_run every check runs on both sides and nothing is
         written. An Environment has at most one hand-over and none back.
       security: [{userIdHeader: []}]
       parameters:
@@ -168,7 +168,15 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/EnvironmentHandoffRefusal'}
-        '503': {$ref: '#/components/responses/503Unavailable'}
+        '503':
+          description: >-
+            error deployment_admission_unavailable: Core could not be asked and nothing is prepared; retry after
+            recovery. error handoff_outcome_unknown: the hand-over is prepared and fences the Environment, but its
+            outcome is not recorded, because Core did not answer or the Data Plane could not record Core's answer;
+            repeating the same request finishes or clears it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /orgs/{orgId}/deployments/{deploymentId}/pipeline/actions/apply-plan:
     post:
       operationId: applyDeploymentPipelinePlan
