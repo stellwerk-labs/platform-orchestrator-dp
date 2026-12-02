@@ -89,14 +89,14 @@ func ReadStateCustodyHandoff(ctx context.Context, tx Tx, org string, environment
 	return &h, nil
 }
 
-// HandOverStateCustody prepares the hand-over h of an Environment the caller
+// PrepareStateCustodyHandoff checks the hand-over h of an Environment the caller
 // names by project and Environment ID. It lists every Data Plane precondition
 // h fails and, unless any fails or dryRun is set, records h as prepared. The
 // checks and the record share the Environment lock with every Deployment
 // creation, so nothing can start in between. An Environment has one
 // hand-over: the same one again returns the stored record without checks,
 // another is refused.
-func HandOverStateCustody(ctx context.Context, tx Tx, project, env string, h StateCustodyHandoff, attest, dryRun bool) (*StateCustodyHandoff, []ErrConflict, error) {
+func PrepareStateCustodyHandoff(ctx context.Context, tx Tx, project, env string, h StateCustodyHandoff, attest, dryRun bool) (*StateCustodyHandoff, []ErrConflict, error) {
 	if err := validateStateCustodyHandoff(h); err != nil {
 		return nil, nil, err
 	}

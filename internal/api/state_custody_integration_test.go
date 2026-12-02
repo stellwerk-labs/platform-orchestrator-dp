@@ -144,7 +144,7 @@ func commitTestHandoff(t *testing.T, f *queueFixture) {
 	tx, err := f.store.BeginTx(f.ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
-	h, blockers, err := model.HandOverStateCustody(f.ctx, tx, queueProject, queueEnv, model.StateCustodyHandoff{
+	h, blockers, err := model.PrepareStateCustodyHandoff(f.ctx, tx, queueProject, queueEnv, model.StateCustodyHandoff{
 		OrgID: queueOrg, EnvironmentID: f.core.envUUID, ProjectUUID: f.core.projectUUID, HandoffID: uuid.New(),
 		FromRunnerID: queueRunner, FromRunnerUUID: uuid.New(), NativeTarget: *nativeTargetFixture(), ActorID: f.actor, Reason: "move to the Native Runner",
 	}, false, false)

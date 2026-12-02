@@ -37,7 +37,7 @@ func handoffTx[T any](t *testing.T, ctx context.Context, store Databaser, do fun
 func prepareHandoff(t *testing.T, ctx context.Context, store Databaser, h StateCustodyHandoff) (*StateCustodyHandoff, error) {
 	t.Helper()
 	return handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) {
-		prepared, blockers, err := HandOverStateCustody(ctx, tx, "project", "empty", h, false, false)
+		prepared, blockers, err := PrepareStateCustodyHandoff(ctx, tx, "project", "empty", h, false, false)
 		require.Empty(t, blockers)
 		return prepared, err
 	})
@@ -184,7 +184,7 @@ func dryRunHandoff(t *testing.T, ctx context.Context, store Databaser, env strin
 	tx, err := store.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, tx.Rollback()) }()
-	checked, blockers, err := HandOverStateCustody(ctx, tx, "project", env, h, attest, true)
+	checked, blockers, err := PrepareStateCustodyHandoff(ctx, tx, "project", env, h, attest, true)
 	require.NoError(t, err)
 	return checked, blockers
 }
@@ -255,7 +255,7 @@ func TestStateCustodyHandoffRecordsTheCheckedHandoff(t *testing.T) {
 	prepared, err := handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) {
 		var prepared *StateCustodyHandoff
 		var err error
-		prepared, blockers, err = HandOverStateCustody(ctx, tx, "project", "recorded", h, false, false)
+		prepared, blockers, err = PrepareStateCustodyHandoff(ctx, tx, "project", "recorded", h, false, false)
 		return prepared, err
 	})
 	require.NoError(t, err)

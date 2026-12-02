@@ -98,7 +98,7 @@ func (s *Server) prepareHandover(ctx context.Context, request HandOverEnvironmen
 	var stored *model.StateCustodyHandoff
 	err = s.inTx(ctx, func(tx model.Tx) error {
 		var err error
-		stored, blockers, err = model.HandOverStateCustody(ctx, tx, request.ProjectId, request.EnvId, h, ref.DerefOr(body.AttestLegacyWritersStopped, false), dryRun)
+		stored, blockers, err = model.PrepareStateCustodyHandoff(ctx, tx, request.ProjectId, request.EnvId, h, ref.DerefOr(body.AttestLegacyWritersStopped, false), dryRun)
 		return err
 	})
 	return stored, blockers, err
