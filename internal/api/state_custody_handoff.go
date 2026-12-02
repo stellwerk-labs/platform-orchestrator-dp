@@ -36,7 +36,7 @@ func handoffUnavailable() error {
 // answer, or the Data Plane could not record Core's answer.
 func handoffOutcomeUnknown(h model.StateCustodyHandoff) error {
 	return &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "handoff_outcome_unknown", Message: fmt.Sprintf(
-		"the outcome of the hand-over to Runner '%s' is unknown: it is prepared and the Environment is fenced; repeating the same request finishes or clears it",
+		"the outcome of the hand-over to Runner '%s' is unknown: it is prepared and the Environment is fenced; repeating the hand-over, not as a dry run, finishes or clears it",
 		h.NativeTarget.RunnerId)}
 }
 

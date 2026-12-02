@@ -98,8 +98,8 @@ those of the job Runner's last successful Deployment.
   nothing is prepared; retry after recovery.
 - `503` `handoff_outcome_unknown`: the hand-over is prepared and fences the
   Environment, but its outcome is not recorded, because Core did not answer or
-  the Data Plane could not record Core's answer. Repeating the same request
-  finishes or clears it.
+  the Data Plane could not record Core's answer. Repeating the hand-over, not
+  as a dry run, finishes or clears it.
 
 A target the Data Plane cannot qualify, or an Environment without a current
 Runner, is refused before Core is asked: the request to Core needs both.

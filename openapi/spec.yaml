@@ -139,8 +139,8 @@ paths:
         handoff_outcome_unknown); repeating the hand-over to the same Runner, by any user allowed to make it, sends the
         stored request to Core again and learns its answer. A repetition of a recorded hand-over, a dry run too, uses
         the stored request: its own reason and actor are ignored, and the answer shows the original ones. With
-        dry_run every check runs on both sides and nothing is written. An Environment has at most one hand-over and
-        none back.
+        dry_run nothing is written: a new hand-over runs every check on both sides, a prepared one asks Core whether
+        repeating it would commit. An Environment has at most one hand-over and none back.
       security: [{userIdHeader: []}]
       parameters:
         - $ref: '#/components/parameters/orgIdPathParam'
@@ -176,7 +176,7 @@ paths:
             error deployment_admission_unavailable: Core could not be asked and nothing is prepared; retry after
             recovery. error handoff_outcome_unknown: the hand-over is prepared and fences the Environment, but its
             outcome is not recorded, because Core did not answer or the Data Plane could not record Core's answer;
-            repeating the same request finishes or clears it.
+            repeating the hand-over without dry_run finishes or clears it.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
