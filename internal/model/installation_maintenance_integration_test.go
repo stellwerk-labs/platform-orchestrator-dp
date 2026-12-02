@@ -205,3 +205,53 @@ func TestRetiredJobRunnersKeepNativeDeployments(t *testing.T) {
 	_, err = createCustodyDeployment(t, ctx, store, "native", custodyParams())
 	require.NoError(t, err)
 }
+
+func TestJobRunnerRetirementWaitsForEarlierAcceptanceAndFencesLaterAcceptance(t *testing.T) {
+	accept := func(f queueModelFixture, tx Tx) error {
+		return requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy, "runner")
+	}
+	t.Run("retiring waits for an earlier acceptance", func(t *testing.T) {
+		f := newQueueModelFixture(t)
+		earlier, err := f.store.BeginTx(f.ctx, nil)
+		require.NoError(t, err)
+		defer func() { _ = earlier.Rollback() }()
+		require.NoError(t, accept(f, earlier))
+		retired := make(chan error, 1)
+		go func() {
+			_, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(true)})
+			retired <- err
+		}()
+		select {
+		case err := <-retired:
+			t.Fatalf("retirement crossed an uncommitted acceptance: %v", err)
+		case <-time.After(50 * time.Millisecond):
+		}
+		require.NoError(t, earlier.Commit())
+		require.NoError(t, <-retired)
+	})
+	t.Run("an acceptance during the retiring write sees it", func(t *testing.T) {
+		f := newQueueModelFixture(t)
+		writer, err := f.store.BeginTx(f.ctx, nil)
+		require.NoError(t, err)
+		defer func() { _ = writer.Rollback() }()
+		_, err = writer.ExecContext(f.ctx, `UPDATE installation_maintenance SET job_runners_retired=true,revision=revision+1 WHERE singleton`)
+		require.NoError(t, err)
+		later := make(chan error, 1)
+		go func() {
+			tx, err := f.store.BeginTx(f.ctx, nil)
+			if err != nil {
+				later <- err
+				return
+			}
+			defer func() { _ = tx.Rollback() }()
+			later <- accept(f, tx)
+		}()
+		select {
+		case err := <-later:
+			t.Fatalf("acceptance crossed an uncommitted retirement: %v", err)
+		case <-time.After(50 * time.Millisecond):
+		}
+		require.NoError(t, writer.Commit())
+		require.ErrorIs(t, <-later, ErrJobRunnerRetired)
+	})
+}
