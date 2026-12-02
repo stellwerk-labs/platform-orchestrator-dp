@@ -201,3 +201,7 @@ score-compose stores routes in shared state and kept the old path of a renamed r
 ## 2026-12-01: The runner cluster caches Compose addresses
 
 The native bootstrap recreates the Gateway and the Data Plane, and Compose may hand them each other's old addresses. The kind cluster's CoreDNS answers from its 30-second cache, so a Job that started right after the bootstrap fetched its bundle from the Data Plane and got 404. Restart CoreDNS after any step that recreates a service Jobs call.
+
+## 2026-12-02: Prove that a lock test bites
+
+A test that holds a lock must let the holder write what the lock guards, or it still passes when the check moves before the lock. When a mutation removes a lock, a stand-in handler that the test holds open keeps `httptest.Server.Close` waiting: release such holds in `t.Cleanup` so the mutated test fails instead of hanging.

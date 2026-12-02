@@ -70,6 +70,11 @@ those of the job Runner's last successful Deployment.
   precondition. The Data Plane's codes are `already_handed_over_differently`,
   `target_not_qualified`, `current_runner_differs`, `environment_busy` and
   `outcome_unreconciled`.
+  `environment_busy` also answers while another hand-over request for the
+  Environment is running, and Core's `plugin_actor_forbidden` means Core refused
+  the actor who prepared the hand-over; its prepared record is then removed.
+- `403`: the caller lacks `runner_write`, or attests without
+  `deployment.outcome.acknowledge`.
 - `503`: Core could not be asked, or its answer is unknown; repeat the request.
 
 A target the Data Plane cannot qualify, or an Environment without a current
