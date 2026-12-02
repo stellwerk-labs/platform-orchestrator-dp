@@ -28,8 +28,9 @@ const (
 )
 
 // CodeHandoffRunnerStopUnproven refuses a hand-over while an earlier
-// state-writing Deployment lacks Runner stop proof the hand-over can attest.
-// An Environment fence keeps CodeOutcomeUnreconciled, whose remedy is
+// state-writing Deployment has no Runner stop proof; attesting covers it once
+// the Deployment has finished and its dispatch window has closed. An
+// Environment fence is CodeOutcomeUnreconciled instead, remedied by
 // acknowledging the outcome.
 const CodeHandoffRunnerStopUnproven = "runner_stop_unproven"
 

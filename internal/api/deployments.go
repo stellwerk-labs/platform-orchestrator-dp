@@ -511,7 +511,7 @@ func (s *Server) deploymentOptions(ctx context.Context, actor uuid.UUID, orgID s
 
 func createDeploymentErrorResponse(err error) (CreateDeploymentResponseObject, error) {
 	if errors.Is(err, ErrDeploymentAdmissionUnavailable) {
-		return nil, &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "deployment_admission_unavailable", Message: "Deployment admission is unavailable; retry after recovery"}
+		return nil, deploymentAdmissionUnavailable()
 	}
 	if errors.Is(err, model.ErrSystemMaintenance) {
 		return nil, &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: systemMaintenanceCode, Message: model.ErrSystemMaintenance.Error()}

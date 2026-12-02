@@ -25,12 +25,6 @@ import (
 // retry names the same hand-over and Core can replay its answer.
 var custodyHandoffNamespace = uuid.MustParse("e3293f65-dec5-4b48-afa2-e6741444a891")
 
-// handoffUnavailable answers when Core could not be asked and nothing is prepared.
-func handoffUnavailable() error {
-	return &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "deployment_admission_unavailable",
-		Message: "Deployment admission is unavailable; retry after recovery"}
-}
-
 // handoffOutcomeUnknown answers when the hand-over h is prepared, so the
 // Environment is fenced, but its outcome is not recorded: Core did not
 // answer, or the Data Plane could not record Core's answer.
@@ -54,7 +48,7 @@ func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOver
 		return nil, err
 	}
 	if s.DeploymentAdmissions == nil {
-		return nil, handoffUnavailable()
+		return nil, deploymentAdmissionUnavailable()
 	}
 	env, err := s.handoffEnvironment(ctx, request.OrgId, request.ProjectId, request.EnvId)
 	if e, ok := model.IsErrNotFound(err); ok {
@@ -108,12 +102,8 @@ func (s *Server) GetEnvironmentRunnerHandoff(ctx context.Context, request GetEnv
 	if err := s.checkEnvAuthorization(ctx, actor, request.OrgId, env.Uuid, PermissionDeploymentRead); err != nil {
 		return nil, err
 	}
-	var stored *model.StateCustodyHandoff
-	if err := s.inTx(ctx, func(tx model.Tx) error {
-		var err error
-		stored, err = model.ReadStateCustodyHandoff(ctx, tx, request.OrgId, env.Uuid)
-		return err
-	}); err != nil {
+	stored, err := s.readHandoff(ctx, request.OrgId, env.Uuid)
+	if err != nil {
 		return nil, err
 	}
 	if stored == nil {
@@ -126,13 +116,8 @@ func (s *Server) GetEnvironmentRunnerHandoff(ctx context.Context, request GetEnv
 // new one, then asks Core to check or commit it.
 func (s *Server) attemptHandoff(ctx context.Context, request HandOverEnvironmentRunnerRequestObject, env cp.Environment, body EnvironmentHandoffRequest, actor uuid.UUID) (HandOverEnvironmentRunnerResponseObject, error) {
 	dryRun := ref.DerefOr(body.DryRun, false)
-	var stored *model.StateCustodyHandoff
 	var blockers []model.ErrConflict
-	err := s.inTx(ctx, func(tx model.Tx) error {
-		var err error
-		stored, err = model.ReadStateCustodyHandoff(ctx, tx, request.OrgId, env.Uuid)
-		return err
-	})
+	stored, err := s.readHandoff(ctx, request.OrgId, env.Uuid)
 	if err == nil && stored == nil {
 		stored, blockers, err = s.prepareHandoff(ctx, request, env, body, actor, dryRun)
 	} else if err == nil && stored.NativeTarget.RunnerId != body.RunnerId {
@@ -152,6 +137,17 @@ func (s *Server) attemptHandoff(ctx context.Context, request HandOverEnvironment
 	default:
 		return s.commitHandoff(ctx, *stored)
 	}
+}
+
+// readHandoff returns the Environment's hand-over, or nil when it has none.
+func (s *Server) readHandoff(ctx context.Context, org string, environment uuid.UUID) (*model.StateCustodyHandoff, error) {
+	var stored *model.StateCustodyHandoff
+	err := s.inTx(ctx, func(tx model.Tx) error {
+		var err error
+		stored, err = model.ReadStateCustodyHandoff(ctx, tx, org, environment)
+		return err
+	})
+	return stored, err
 }
 
 // prepareHandoff resolves a new hand-over from Core and, under the
@@ -275,7 +271,7 @@ func (s *Server) checkHandoffWithCore(ctx context.Context, h model.StateCustodyH
 	case err != nil && h.State == model.StateCustodyHandoffPrepared:
 		return nil, handoffOutcomeUnknown(h)
 	case err != nil:
-		return nil, handoffUnavailable()
+		return nil, deploymentAdmissionUnavailable()
 	}
 	if len(blockers) > 0 {
 		return handoffRefusal(blockers), nil
@@ -288,7 +284,8 @@ func (s *Server) checkHandoffWithCore(ctx context.Context, h model.StateCustodyH
 // the fence: after any other failure Core may still have committed, so h stays
 // prepared until a retry learns it.
 func (s *Server) commitHandoff(ctx context.Context, h model.StateCustodyHandoff) (HandOverEnvironmentRunnerResponseObject, error) {
-	logger := hlogger.TraceScopedLoggerFromCtx(s.Logger, ctx).With(zap.String("org_id", h.OrgID), zap.String("environment_uuid", h.EnvironmentID.String()))
+	logger := hlogger.TraceScopedLoggerFromCtx(s.Logger, ctx).With(zap.String("org_id", h.OrgID), zap.String("environment_uuid", h.EnvironmentID.String()),
+		zap.String("handoff_id", h.HandoffID.String()))
 	answer, err := s.DeploymentAdmissions.handOverCustody(ctx, h, false)
 	if conflict, ok := model.IsErrConflict(err); ok {
 		if err := s.inTx(ctx, func(tx model.Tx) error {
@@ -311,7 +308,7 @@ func (s *Server) commitHandoff(ctx context.Context, h model.StateCustodyHandoff)
 	}); err != nil {
 		// A repetition commits the still prepared record; a missing one needs the
 		// repair in docs/environment-hand-over.md.
-		logger.Error("Core committed the hand-over, but the Data Plane could not record it", zap.String("handoff_id", h.HandoffID.String()), zap.Error(err))
+		logger.Error("Core committed the hand-over, but the Data Plane could not record it", zap.Error(err))
 		return nil, handoffOutcomeUnknown(h)
 	}
 	logger.Info("Environment custody handed over", zap.String("from_runner_id", h.FromRunnerID), zap.String("runner_id", h.NativeTarget.RunnerId))
@@ -326,6 +323,7 @@ func handoffToAPI(h model.StateCustodyHandoff, replayed, dryRun bool) Environmen
 	if h.AnchorDeploymentID.Valid {
 		out.AnchorDeploymentId = &h.AnchorDeploymentID.UUID
 	}
+	// Only the dry run of a new hand-over has no state: nothing recorded it.
 	if h.State != "" {
 		state := EnvironmentHandoffState(h.State)
 		out.State, out.CreatedAt = &state, &h.CreatedAt

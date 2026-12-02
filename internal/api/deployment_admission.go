@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stellwerk-labs/golib/herrors"
 	platformorchestratorcp "github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3/genclient"
 
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/model"
@@ -20,6 +21,13 @@ var (
 	ErrDeploymentAdmissionDenied      = errors.New("core denied Deployment admission")
 	ErrDeploymentAdmissionUnavailable = errors.New("core Deployment admission is unavailable")
 )
+
+// deploymentAdmissionUnavailable answers a request Core's admission could not
+// decide.
+func deploymentAdmissionUnavailable() error {
+	return &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "deployment_admission_unavailable",
+		Message: "Deployment admission is unavailable; retry after recovery"}
+}
 
 type deploymentAdmissionDeniedError struct {
 	statusCode int
