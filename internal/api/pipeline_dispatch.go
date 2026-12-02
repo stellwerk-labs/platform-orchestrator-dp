@@ -123,6 +123,10 @@ func parsePipelineSigningKey(data []byte) (ed25519.PrivateKey, error) {
 		if err != nil || len(key) != ed25519.PrivateKeySize {
 			return nil, errors.New("the pipeline signing key is neither a PKCS#8 PEM Ed25519 private key nor the base64 of a 64-byte Ed25519 seed and public key")
 		}
+		// Every signature made with mismatched halves fails verification.
+		if !ed25519.NewKeyFromSeed(key[:ed25519.SeedSize]).Equal(ed25519.PrivateKey(key)) {
+			return nil, errors.New("the pipeline signing key's public half does not belong to its seed")
+		}
 		return key, nil
 	}
 	block, rest := pem.Decode(content)
@@ -138,6 +142,12 @@ func parsePipelineSigningKey(data []byte) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("the pipeline signing key PEM holds a %T, not an Ed25519 key", parsed)
 	}
 	return key, nil
+}
+
+// VerificationKey is the base64 of the raw public key that verifies pipeline
+// commands, the form a native agent's public_key_file holds.
+func (p *PipelineDispatcher) VerificationKey() string {
+	return base64.StdEncoding.EncodeToString(p.Key.Public().(ed25519.PublicKey))
 }
 
 func (p *PipelineDispatcher) Dispatch(ctx context.Context, dep *model.DeploymentSummary) error {

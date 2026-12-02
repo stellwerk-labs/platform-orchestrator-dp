@@ -286,6 +286,8 @@ func main() {
 		if err != nil {
 			zap.L().Fatal("invalid canonical pipeline configuration", zap.Error(err))
 		}
+		zap.L().Info("pipeline commands are signed; native agents verify them with this public key",
+			zap.String("pipeline_verification_key", server.PipelineDispatcher.VerificationKey()))
 	}
 	echo, err := hecho.DefaultEchoServerWithValidation(&hecho.ValidatedServerConfig{
 		AppName:          path.Base(buildInfo.Main.Path),

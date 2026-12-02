@@ -157,14 +157,18 @@ func TestPipelineSigningKeyAcceptsPKCS8PEMAndTheBase64Form(t *testing.T) {
 		signer, err := dispatcher(content)
 		require.NoError(t, err, name)
 		require.True(t, ed25519.Verify(public, message, ed25519.Sign(signer.Key, message)), name)
+		require.Equal(t, base64.StdEncoding.EncodeToString(public), signer.VerificationKey(), name)
 	}
+	other, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
 	for name, content := range map[string][]byte{
-		"rsa pem":    pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: rsaPKCS8}),
-		"public pem": pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pkcs8}),
-		"garbage":    []byte("not a key"),
-		"text first": append([]byte("key:\n"), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})...),
-		"short seed": []byte(base64.StdEncoding.EncodeToString(private.Seed())),
-		"two in one": append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})...),
+		"rsa pem":       pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: rsaPKCS8}),
+		"public pem":    pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pkcs8}),
+		"garbage":       []byte("not a key"),
+		"text first":    append([]byte("key:\n"), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})...),
+		"short seed":    []byte(base64.StdEncoding.EncodeToString(private.Seed())),
+		"halves differ": []byte(base64.StdEncoding.EncodeToString(append(private.Seed(), other...))),
+		"two in one":    append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})...),
 	} {
 		_, err := dispatcher(content)
 		require.ErrorContains(t, err, "pipeline signing key", name)

@@ -79,12 +79,14 @@ pipeline command; native agents verify the signature. The file holds one of:
   nothing else, as Helm's `genPrivateKey "ed25519"` and `openssl genpkey
   -algorithm ed25519` write it;
 - the standard base64 of the key's 64 bytes, the 32-byte seed followed by the
-  32-byte public key.
+  32-byte public key that belongs to it.
 
 The format is detected from the content; surrounding whitespace is ignored.
-Anything else, including a PEM of another key type or a public key, stops the
-Data Plane at start-up. A native agent's `public_key_file` holds the base64 of
-the raw 32-byte public key. Derive it from the PEM with:
+Anything else, including a PEM of another key type, a public key or a base64
+key whose halves do not belong together, stops the Data Plane at start-up.
+Once started, it logs `pipeline_verification_key` at info level: the base64 of
+the raw 32-byte public key, which a native agent's `public_key_file` must hold.
+Derive the same value from the PEM with:
 
 ```shell
 openssl pkey -in signing-key.pem -pubout -outform DER | tail -c 32 | base64
