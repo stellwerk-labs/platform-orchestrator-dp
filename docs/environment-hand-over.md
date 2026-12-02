@@ -64,6 +64,11 @@ those of the job Runner's last successful Deployment.
   completed one an earlier request had prepared.
 - `200`: `replayed: true` when the hand-over to this Runner was already
   committed, or `dry_run: true` with the record a hand-over would write.
+  Every answer that shows a stored record carries its `state`, `prepared` or
+  `committed`. A dry run over a prepared hand-over answers that record with
+  `state: prepared`, so the fence shows, once Core has checked that repeating
+  the hand-over would commit it; only the dry run of a new hand-over has no
+  `state`.
 - `409`: refused; this request recorded nothing. `error` and `message` are the
   first blocker's; `details.blockers` lists each `{code, message,
   deployment_id?}`, the Data Plane's in check order and then Core's first failed

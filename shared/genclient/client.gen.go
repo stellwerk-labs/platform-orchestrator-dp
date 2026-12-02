@@ -373,6 +373,24 @@ func (e EnvironmentFenceRemedy) Valid() bool {
 	}
 }
 
+// Defines values for EnvironmentHandoffState.
+const (
+	EnvironmentHandoffStateCommitted EnvironmentHandoffState = "committed"
+	EnvironmentHandoffStatePrepared  EnvironmentHandoffState = "prepared"
+)
+
+// Valid indicates whether the value is a known member of the EnvironmentHandoffState enum.
+func (e EnvironmentHandoffState) Valid() bool {
+	switch e {
+	case EnvironmentHandoffStateCommitted:
+		return true
+	case EnvironmentHandoffStatePrepared:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExternalDeploymentAdmissionBodyMode.
 const (
 	ExternalDeploymentAdmissionBodyModeDeploy   ExternalDeploymentAdmissionBodyMode = "deploy"
@@ -1824,11 +1842,13 @@ type EnvironmentHandoff struct {
 	AnchorDeploymentId    *openapi_types.UUID  `json:"anchor_deployment_id,omitempty"`
 	AttestedDeploymentIds []openapi_types.UUID `json:"attested_deployment_ids"`
 
-	// CoreEpoch The Environment admission epoch Core's commit advanced to. Omitted for a dry run.
+	// CoreEpoch The Environment admission epoch Core's commit advanced to. Omitted until committed.
 	CoreEpoch *int64 `json:"core_epoch,omitempty"`
 
-	// CreatedAt When the Data Plane prepared the hand-over. Omitted for a dry run.
-	CreatedAt       *time.Time         `json:"created_at,omitempty"`
+	// CreatedAt When the Data Plane prepared the hand-over. Omitted when state is.
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// DryRun True for a dry run. A dry run over a prepared hand-over answers that record with state prepared, after Core checked that repeating it would commit.
 	DryRun          bool               `json:"dry_run"`
 	EnvironmentUuid openapi_types.UUID `json:"environment_uuid"`
 	FromRunnerId    string             `json:"from_runner_id"`
@@ -1840,7 +1860,13 @@ type EnvironmentHandoff struct {
 	// Replayed True when an earlier request had already committed this hand-over.
 	Replayed bool   `json:"replayed"`
 	RunnerId string `json:"runner_id"`
+
+	// State prepared while Core has not confirmed the hand-over; every Deployment of the Environment is refused then. committed once both sides recorded it. Omitted only for the dry run of a new hand-over, which records nothing.
+	State *EnvironmentHandoffState `json:"state,omitempty"`
 }
+
+// EnvironmentHandoffState prepared while Core has not confirmed the hand-over; every Deployment of the Environment is refused then. committed once both sides recorded it. Omitted only for the dry run of a new hand-over, which records nothing.
+type EnvironmentHandoffState string
 
 // EnvironmentHandoffBlocker defines model for EnvironmentHandoffBlocker.
 type EnvironmentHandoffBlocker struct {

@@ -2091,19 +2091,31 @@ components:
           items: {type: string, format: uuid}
         actor_id: {type: string, format: uuid}
         reason: {type: string}
+        state:
+          description: >-
+            prepared while Core has not confirmed the hand-over; every Deployment of the Environment is refused then.
+            committed once both sides recorded it. Omitted only for the dry run of a new hand-over, which records
+            nothing.
+          type: string
+          enum: [prepared, committed]
+          x-enum-varnames: [EnvironmentHandoffStatePrepared, EnvironmentHandoffStateCommitted]
         core_epoch:
-          description: The Environment admission epoch Core's commit advanced to. Omitted for a dry run.
+          description: The Environment admission epoch Core's commit advanced to. Omitted until committed.
           type: integer
           format: int64
           minimum: 1
         created_at:
-          description: When the Data Plane prepared the hand-over. Omitted for a dry run.
+          description: When the Data Plane prepared the hand-over. Omitted when state is.
           type: string
           format: date-time
         replayed:
           description: True when an earlier request had already committed this hand-over.
           type: boolean
-        dry_run: {type: boolean}
+        dry_run:
+          description: >-
+            True for a dry run. A dry run over a prepared hand-over answers that record with state prepared, after Core
+            checked that repeating it would commit.
+          type: boolean
 
     EnvironmentHandoffRefusal:
       description: A standard error whose code is the first blocker's; details lists every blocker.

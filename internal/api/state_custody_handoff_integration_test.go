@@ -243,6 +243,7 @@ func TestHandOverEnvironmentRunnerCommitsOnceAndReplays(t *testing.T) {
 	f, core, base := newHandoffFixture(t)
 	dry := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"dry_run": true}), f.actor), http.StatusOK)
 	require.True(t, dry.DryRun)
+	require.Nil(t, dry.State, "a dry run of a new hand-over records nothing")
 	require.Nil(t, dry.CoreEpoch)
 	require.Empty(t, f.handoffState(), "a dry run writes nothing")
 	require.Len(t, core.calls(), 1)
@@ -256,6 +257,8 @@ func TestHandOverEnvironmentRunnerCommitsOnceAndReplays(t *testing.T) {
 	require.Empty(t, handoff.AttestedDeploymentIds)
 	require.Equal(t, f.actor, handoff.ActorId)
 	require.NotNil(t, handoff.CoreEpoch)
+	committed := EnvironmentHandoffStateCommitted
+	require.Equal(t, &committed, handoff.State)
 	require.False(t, handoff.Replayed)
 	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoffState())
 	require.Equal(t, core.jobRunner, core.calls()[1].FromRunnerUuid)
@@ -280,6 +283,13 @@ func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T
 	core.set(func(c *handoffCore) { c.loseAnswer = true })
 	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
 	require.Equal(t, model.StateCustodyHandoffPrepared, f.handoffState(), "Core may have committed, so the Environment stays fenced")
+	// A dry run shows the fence instead of a clean pass.
+	fenced := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"dry_run": true}), f.actor), http.StatusOK)
+	require.True(t, fenced.DryRun)
+	prepared := EnvironmentHandoffStatePrepared
+	require.Equal(t, &prepared, fenced.State)
+	require.NotNil(t, fenced.CreatedAt)
+	require.Nil(t, fenced.CoreEpoch)
 	before := f.count(`SELECT count(*) FROM deployments`)
 	f.mustQueue(f.deploy(queueBody(nil)))
 	require.Equal(t, before, f.count(`SELECT count(*) FROM deployments`), "a Deployment requested meanwhile only waits")

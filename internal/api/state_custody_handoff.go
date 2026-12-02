@@ -277,8 +277,12 @@ func handoffToAPI(h model.StateCustodyHandoff, replayed, dryRun bool) Environmen
 	if h.AnchorDeploymentID.Valid {
 		out.AnchorDeploymentId = &h.AnchorDeploymentID.UUID
 	}
+	if h.State != "" {
+		state := EnvironmentHandoffState(h.State)
+		out.State, out.CreatedAt = &state, &h.CreatedAt
+	}
 	if h.State == model.StateCustodyHandoffCommitted {
-		out.CoreEpoch, out.CreatedAt = &h.CoreEpoch, &h.CreatedAt
+		out.CoreEpoch = &h.CoreEpoch
 	}
 	return out
 }
