@@ -123,6 +123,10 @@ too, because Core's current Runner is now the target. Repair it as below.
 
 ## Finishing or aborting a prepared hand-over
 
+`GET` on the same path answers the Environment's hand-over to anyone with
+`deployment_read` on it, or 404 when it has none; `state` tells whether it is
+prepared or committed and `runner_id` which Runner it is for.
+
 While a hand-over is prepared, every Deployment of the Environment is refused
 with `environment_busy`, and the refusal names the target Runner. Anyone with
 `runner_write` finishes it by repeating the hand-over with that `runner_id`; a

@@ -3335,6 +3335,13 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/deployment-pipelines (the `ListDeploymentPipelines` operationId).
 	ListDeploymentPipelines(ctx context.Context, orgId OrgIdPathParam, projectId string, envId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEnvironmentRunnerHandoff Read the Environment's hand-over to a Native Runner.
+	//
+	// Requires deployment_read on the Environment. Answers the hand-over record. With state prepared, every Deployment of the Environment is refused until the hand-over to runner_id is repeated or aborted; with state committed, the Environment deploys only through runner_id. replayed and dry_run are false. 404 when the Environment has no hand-over.
+	//
+	// Corresponds with GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner (the `GetEnvironmentRunnerHandoff` operationId).
+	GetEnvironmentRunnerHandoff(ctx context.Context, orgId OrgIdPathParam, projectId string, envId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// HandOverEnvironmentRunnerWithBody Hand an Environment over to one Native Runner on its unchanged state configuration.
 	//
 	// Requires runner_write on the organization and an attributable user; the system user and organization tokens are refused. Attesting stopped writers additionally requires deployment.outcome.acknowledge on the Environment. The Data Plane requires, under the Environment lock: a qualified Native target Runner, nothing executing, leased, queued, unsettled or fenced, no Deployment admission unsettled with Core, a state Deployment written by the Environment's current Runner, and Runner stop proof for every earlier state-writing Deployment, or for a terminal one past its dispatch window attest_legacy_writers_stopped. It then records the hand-over as prepared, which refuses every new Deployment of the Environment, and asks Core to commit it. Core rechecks the actor and its own preconditions, among them that the Runner rules select exactly the target. On commit the Environment deploys only through the target and never again through a job Runner. A refusal lists every Data Plane blocker and Core's first failed precondition. When Core's answer is unknown the Environment stays fenced; repeating the hand-over to the same Runner, by any user allowed to make it, sends the stored request to Core again and learns its answer. With dry_run every check runs on both sides and nothing is written. An Environment has at most one hand-over and none back.
@@ -4403,6 +4410,23 @@ func (c *Client) GetExternalDeploymentOutputs(ctx context.Context, orgId OrgIdPa
 // Corresponds with GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/deployment-pipelines (the `ListDeploymentPipelines` operationId).
 func (c *Client) ListDeploymentPipelines(ctx context.Context, orgId OrgIdPathParam, projectId string, envId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListDeploymentPipelinesRequest(c.Server, orgId, projectId, envId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEnvironmentRunnerHandoff Read the Environment's hand-over to a Native Runner.
+//
+// Requires deployment_read on the Environment. Answers the hand-over record. With state prepared, every Deployment of the Environment is refused until the hand-over to runner_id is repeated or aborted; with state committed, the Environment deploys only through runner_id. replayed and dry_run are false. 404 when the Environment has no hand-over.
+//
+// Corresponds with GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner (the `GetEnvironmentRunnerHandoff` operationId).
+func (c *Client) GetEnvironmentRunnerHandoff(ctx context.Context, orgId OrgIdPathParam, projectId string, envId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEnvironmentRunnerHandoffRequest(c.Server, orgId, projectId, envId)
 	if err != nil {
 		return nil, err
 	}
@@ -7050,6 +7074,54 @@ func NewListDeploymentPipelinesRequest(server string, orgId OrgIdPathParam, proj
 	return req, nil
 }
 
+// NewGetEnvironmentRunnerHandoffRequest constructs an http.Request for the GetEnvironmentRunnerHandoff method
+func NewGetEnvironmentRunnerHandoffRequest(server string, orgId OrgIdPathParam, projectId string, envId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "orgId", orgId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "projectId", projectId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "envId", envId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/projects/%s/envs/%s/hand-over-runner", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewHandOverEnvironmentRunnerRequest calls the generic HandOverEnvironmentRunner builder with application/json body
 func NewHandOverEnvironmentRunnerRequest(server string, orgId OrgIdPathParam, projectId string, envId string, body HandOverEnvironmentRunnerJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -7709,6 +7781,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/deployment-pipelines (the `ListDeploymentPipelines` operationId).
 	ListDeploymentPipelinesWithResponse(ctx context.Context, orgId OrgIdPathParam, projectId string, envId string, reqEditors ...RequestEditorFn) (*ListDeploymentPipelinesResponse, error)
+
+	// GetEnvironmentRunnerHandoffWithResponse Read the Environment's hand-over to a Native Runner.
+	//
+	// Requires deployment_read on the Environment. Answers the hand-over record. With state prepared, every Deployment of the Environment is refused until the hand-over to runner_id is repeated or aborted; with state committed, the Environment deploys only through runner_id. replayed and dry_run are false. 404 when the Environment has no hand-over.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner (the `GetEnvironmentRunnerHandoff` operationId).
+	GetEnvironmentRunnerHandoffWithResponse(ctx context.Context, orgId OrgIdPathParam, projectId string, envId string, reqEditors ...RequestEditorFn) (*GetEnvironmentRunnerHandoffResponse, error)
 
 	// HandOverEnvironmentRunnerWithBodyWithResponse Hand an Environment over to one Native Runner on its unchanged state configuration.
 	//
@@ -10132,6 +10213,68 @@ func (r ListDeploymentPipelinesResponse) ContentType() string {
 	return ""
 }
 
+type GetEnvironmentRunnerHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EnvironmentHandoff
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *N401Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *N403Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *N404NotFound
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEnvironmentRunnerHandoffResponse) GetJSON200() *EnvironmentHandoff {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetEnvironmentRunnerHandoffResponse) GetJSON401() *N401Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetEnvironmentRunnerHandoffResponse) GetJSON403() *N403Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetEnvironmentRunnerHandoffResponse) GetJSON404() *N404NotFound {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEnvironmentRunnerHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEnvironmentRunnerHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEnvironmentRunnerHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEnvironmentRunnerHandoffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type HandOverEnvironmentRunnerResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11111,6 +11254,21 @@ func (c *ClientWithResponses) ListDeploymentPipelinesWithResponse(ctx context.Co
 		return nil, err
 	}
 	return ParseListDeploymentPipelinesResponse(rsp)
+}
+
+// GetEnvironmentRunnerHandoffWithResponse Read the Environment's hand-over to a Native Runner.
+//
+// Requires deployment_read on the Environment. Answers the hand-over record. With state prepared, every Deployment of the Environment is refused until the hand-over to runner_id is repeated or aborted; with state committed, the Environment deploys only through runner_id. replayed and dry_run are false. 404 when the Environment has no hand-over.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner (the `GetEnvironmentRunnerHandoff` operationId).
+func (c *ClientWithResponses) GetEnvironmentRunnerHandoffWithResponse(ctx context.Context, orgId OrgIdPathParam, projectId string, envId string, reqEditors ...RequestEditorFn) (*GetEnvironmentRunnerHandoffResponse, error) {
+	rsp, err := c.GetEnvironmentRunnerHandoff(ctx, orgId, projectId, envId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEnvironmentRunnerHandoffResponse(rsp)
 }
 
 // HandOverEnvironmentRunnerWithBodyWithResponse Hand an Environment over to one Native Runner on its unchanged state configuration.
@@ -12943,6 +13101,53 @@ func ParseListDeploymentPipelinesResponse(rsp *http.Response) (*ListDeploymentPi
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEnvironmentRunnerHandoffResponse parses an HTTP response from a GetEnvironmentRunnerHandoffWithResponse call
+func ParseGetEnvironmentRunnerHandoffResponse(rsp *http.Response) (*GetEnvironmentRunnerHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEnvironmentRunnerHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnvironmentHandoff
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest N401Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest N403Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest N404NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	}
 

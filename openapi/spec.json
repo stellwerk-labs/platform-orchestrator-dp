@@ -210,6 +210,56 @@
       }
     },
     "/orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner": {
+      "get": {
+        "operationId": "getEnvironmentRunnerHandoff",
+        "tags": [
+          "Deployment"
+        ],
+        "summary": "Read the Environment's hand-over to a Native Runner.",
+        "description": "Requires deployment_read on the Environment. Answers the hand-over record. With state prepared, every Deployment of the Environment is refused until the hand-over to runner_id is repeated or aborted; with state committed, the Environment deploys only through runner_id. replayed and dry_run are false. 404 when the Environment has no hand-over.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/orgIdPathParam"
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "envId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Environment's hand-over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentHandoff"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/403Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/404NotFound"
+          }
+        }
+      },
       "post": {
         "operationId": "handOverEnvironmentRunner",
         "tags": [

@@ -378,6 +378,29 @@ func TestHandOverEnvironmentRunnerAttestsOnlyForAnOutcomeAcknowledger(t *testing
 	decodeHandoff(t, f.handOver(handoffBody(nil), operator), http.StatusCreated)
 }
 
+func TestGetEnvironmentRunnerHandoffShowsTheFenceToReaders(t *testing.T) {
+	f, core, _ := newHandoffFixture(t)
+	read := func(actor uuid.UUID) *httptest.ResponseRecorder { return f.call(http.MethodGet, handoffPath, nil, actor, "") }
+	f.requireError(read(f.actor), http.StatusNotFound, "HTTP-404")
+	core.set(func(c *handoffCore) { c.unavailable = true })
+	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
+
+	reader, stranger := uuid.New(), uuid.New()
+	f.iam.onlyDeploymentRead(reader)
+	f.iam.deny(stranger, true)
+	f.requireError(read(stranger), http.StatusForbidden, "HTTP-403")
+	fenced := decodeHandoff(t, read(reader), http.StatusOK)
+	prepared := EnvironmentHandoffStatePrepared
+	require.Equal(t, &prepared, fenced.State)
+	require.Equal(t, "native_pool", fenced.RunnerId, "the reader sees which Runner to repeat the hand-over with")
+	require.False(t, fenced.Replayed)
+	require.False(t, fenced.DryRun)
+
+	decodeHandoff(t, f.handOver(handoffBody(nil), f.actor), http.StatusCreated)
+	committed := EnvironmentHandoffStateCommitted
+	require.Equal(t, &committed, decodeHandoff(t, read(reader), http.StatusOK).State)
+}
+
 func TestHandOverEnvironmentRunnerRefusesBeforeAskingCore(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
 	denied := uuid.New()

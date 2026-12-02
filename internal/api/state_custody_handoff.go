@@ -16,6 +16,7 @@ import (
 	"github.com/stellwerk-labs/platform-orchestrator-iam/shared/userid"
 	"go.uber.org/zap"
 
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/api/middleware"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/model"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/ref"
 )
@@ -77,6 +78,38 @@ func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOver
 		return HandOverEnvironmentRunner400JSONResponse{N400BadRequestJSONResponse: Generate400FromModelErr(e)}, nil
 	}
 	return response, err
+}
+
+// GetEnvironmentRunnerHandoff answers the Environment's hand-over record, so
+// anyone who may read its Deployments sees a fence and the Runner it is for.
+func (s *Server) GetEnvironmentRunnerHandoff(ctx context.Context, request GetEnvironmentRunnerHandoffRequestObject) (GetEnvironmentRunnerHandoffResponseObject, error) {
+	actor, authErr := GetAuthenticatedUserIdOr401(ctx)
+	if authErr != nil {
+		return nil, authErr
+	}
+	env, err := s.handoffEnvironment(ctx, request.OrgId, request.ProjectId, request.EnvId)
+	if e, ok := model.IsErrNotFound(err); ok {
+		middleware.SetAuthCheckedCtx(ctx)
+		return GetEnvironmentRunnerHandoff404JSONResponse{N404NotFoundJSONResponse: Generate404FromModelErr(e)}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkEnvAuthorization(ctx, actor, request.OrgId, env.Uuid, PermissionDeploymentRead); err != nil {
+		return nil, err
+	}
+	var stored *model.StateCustodyHandoff
+	if err := s.inTx(ctx, func(tx model.Tx) error {
+		var err error
+		stored, err = model.ReadStateCustodyHandoff(ctx, tx, request.OrgId, env.Uuid)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if stored == nil {
+		return GetEnvironmentRunnerHandoff404JSONResponse{N404NotFoundJSONResponse: Generate404Response("the Environment has no hand-over")}, nil
+	}
+	return GetEnvironmentRunnerHandoff200JSONResponse(handoffToAPI(*stored, false, false)), nil
 }
 
 // attemptHandoff continues the Environment's stored hand-over or prepares a
