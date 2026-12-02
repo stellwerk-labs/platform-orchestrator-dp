@@ -19,12 +19,12 @@ import (
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/model"
 )
 
-const handoverPath = "/orgs/" + queueOrg + "/projects/" + queueProject + "/envs/" + queueEnv + "/hand-over-runner"
+const handoffPath = "/orgs/" + queueOrg + "/projects/" + queueProject + "/envs/" + queueEnv + "/hand-over-runner"
 
-// handoverCore adds Core's Runner registrations and its hand-over commit to the
+// handoffCore adds Core's Runner registrations and its hand-over commit to the
 // queue fixture's Core: one committed hand-over per identity, replayed for an
 // identical request, and refused while an admission guard is unsettled.
-type handoverCore struct {
+type handoffCore struct {
 	t          *testing.T
 	queue      *queueCore
 	jobRunner  uuid.UUID
@@ -36,7 +36,7 @@ type handoverCore struct {
 	targetGone bool
 }
 
-func (c *handoverCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (c *handoffCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	runners, handoffs := "/orgs/"+queueOrg+"/runners/", "/orgs/"+queueOrg+"/environment-custody-handoffs/"
 	switch {
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, runners):
@@ -48,7 +48,7 @@ func (c *handoverCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (c *handoverCore) runner(w http.ResponseWriter, r *http.Request, id string) {
+func (c *handoffCore) runner(w http.ResponseWriter, r *http.Request, id string) {
 	var runner cp.Runner
 	c.mu.Lock()
 	gone := c.targetGone
@@ -72,13 +72,13 @@ func (c *handoverCore) runner(w http.ResponseWriter, r *http.Request, id string)
 	c.reply(w, http.StatusOK, runner)
 }
 
-func (c *handoverCore) reply(w http.ResponseWriter, status int, value any) {
+func (c *handoffCore) reply(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	assert.NoError(c.t, json.NewEncoder(w).Encode(value))
 }
 
-func (c *handoverCore) handOver(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
+func (c *handoffCore) handOver(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
 	assert.Equal(c.t, "Bearer queue-dp-token", r.Header.Get("Authorization"), "only the admission identity may hand over")
 	var request cp.EnvironmentCustodyHandoffRequest
 	if !c.queue.decode(w, r, &request) {
@@ -122,29 +122,29 @@ func (c *handoverCore) handOver(w http.ResponseWriter, r *http.Request, id uuid.
 	}
 }
 
-func (c *handoverCore) set(update func(*handoverCore)) {
+func (c *handoffCore) set(update func(*handoffCore)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	update(c)
 }
 
-func (c *handoverCore) committedEpoch(id uuid.UUID) *int64 {
+func (c *handoffCore) committedEpoch(id uuid.UUID) *int64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.committed[id].AdmissionEpoch
 }
 
-func (c *handoverCore) calls() []cp.EnvironmentCustodyHandoffRequest {
+func (c *handoffCore) calls() []cp.EnvironmentCustodyHandoffRequest {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]cp.EnvironmentCustodyHandoffRequest(nil), c.requests...)
 }
 
-// newHandoverFixture is the queue fixture with one finished job-Runner
+// newHandoffFixture is the queue fixture with one finished job-Runner
 // Deployment, reached through a Core that knows the hand-over.
-func newHandoverFixture(t *testing.T) (*queueFixture, *handoverCore, Deployment) {
+func newHandoffFixture(t *testing.T) (*queueFixture, *handoffCore, Deployment) {
 	f := newQueueFixture(t, DeploymentQueueConfig{})
-	core := &handoverCore{t: t, queue: f.core, jobRunner: uuid.New(), committed: map[uuid.UUID]cp.EnvironmentCustodyHandoff{}}
+	core := &handoffCore{t: t, queue: f.core, jobRunner: uuid.New(), committed: map[uuid.UUID]cp.EnvironmentCustodyHandoff{}}
 	peer := httptest.NewServer(core)
 	t.Cleanup(peer.Close)
 	client, err := cp.NewClientWithResponses(peer.URL)
@@ -155,7 +155,7 @@ func newHandoverFixture(t *testing.T) (*queueFixture, *handoverCore, Deployment)
 	return f, core, base
 }
 
-func handoverBody(fields map[string]any) map[string]any {
+func handoffBody(fields map[string]any) map[string]any {
 	body := map[string]any{"runner_id": "native_pool", "reason": "move to the Native Runner"}
 	for key, value := range fields {
 		body[key] = value
@@ -164,21 +164,21 @@ func handoverBody(fields map[string]any) map[string]any {
 }
 
 func (f *queueFixture) handOver(body map[string]any, actor uuid.UUID) *httptest.ResponseRecorder {
-	return f.call(http.MethodPost, handoverPath, body, actor, "")
+	return f.call(http.MethodPost, handoffPath, body, actor, "")
 }
 
-func decodeHandover(t *testing.T, response *httptest.ResponseRecorder, status int) EnvironmentHandover {
+func decodeHandoff(t *testing.T, response *httptest.ResponseRecorder, status int) EnvironmentHandoff {
 	t.Helper()
 	require.Equal(t, status, response.Code, response.Body.String())
-	var handover EnvironmentHandover
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &handover))
-	return handover
+	var handoff EnvironmentHandoff
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &handoff))
+	return handoff
 }
 
-func decodeHandoverRefusal(t *testing.T, response *httptest.ResponseRecorder) []string {
+func decodeHandoffRefusal(t *testing.T, response *httptest.ResponseRecorder) []string {
 	t.Helper()
 	require.Equal(t, http.StatusConflict, response.Code, response.Body.String())
-	var refusal EnvironmentHandoverRefusal
+	var refusal EnvironmentHandoffRefusal
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &refusal))
 	codes := make([]string, 0, len(refusal.Details.Blockers))
 	for _, blocker := range refusal.Details.Blockers {
@@ -188,7 +188,7 @@ func decodeHandoverRefusal(t *testing.T, response *httptest.ResponseRecorder) []
 	return codes
 }
 
-func (f *queueFixture) handoverState() string {
+func (f *queueFixture) handoffState() string {
 	f.t.Helper()
 	tx, err := f.store.BeginTx(f.ctx, nil)
 	require.NoError(f.t, err)
@@ -202,84 +202,84 @@ func (f *queueFixture) handoverState() string {
 }
 
 func TestHandOverEnvironmentRunnerCommitsOnceAndReplays(t *testing.T) {
-	f, core, base := newHandoverFixture(t)
-	dry := decodeHandover(t, f.handOver(handoverBody(map[string]any{"dry_run": true}), f.actor), http.StatusOK)
+	f, core, base := newHandoffFixture(t)
+	dry := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"dry_run": true}), f.actor), http.StatusOK)
 	require.True(t, dry.DryRun)
 	require.Nil(t, dry.CoreEpoch)
-	require.Empty(t, f.handoverState(), "a dry run writes nothing")
+	require.Empty(t, f.handoffState(), "a dry run writes nothing")
 	require.Len(t, core.calls(), 1)
 	require.True(t, *core.calls()[0].DryRun)
 
-	handover := decodeHandover(t, f.handOver(handoverBody(nil), f.actor), http.StatusCreated)
-	require.Equal(t, custodyHandoffID(queueOrg, f.core.envUUID, *qualifiedNativeRunner(t).Uuid), handover.HandoffId)
-	require.Equal(t, queueRunner, handover.FromRunnerId)
-	require.Equal(t, "native_pool", handover.RunnerId)
-	require.Equal(t, &base.Id, handover.AnchorDeploymentId)
-	require.Empty(t, handover.AttestedDeploymentIds)
-	require.Equal(t, f.actor, handover.ActorId)
-	require.NotNil(t, handover.CoreEpoch)
-	require.False(t, handover.Replayed)
-	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoverState())
+	handoff := decodeHandoff(t, f.handOver(handoffBody(nil), f.actor), http.StatusCreated)
+	require.Equal(t, custodyHandoffID(queueOrg, f.core.envUUID, *qualifiedNativeRunner(t).Uuid), handoff.HandoffId)
+	require.Equal(t, queueRunner, handoff.FromRunnerId)
+	require.Equal(t, "native_pool", handoff.RunnerId)
+	require.Equal(t, &base.Id, handoff.AnchorDeploymentId)
+	require.Empty(t, handoff.AttestedDeploymentIds)
+	require.Equal(t, f.actor, handoff.ActorId)
+	require.NotNil(t, handoff.CoreEpoch)
+	require.False(t, handoff.Replayed)
+	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoffState())
 	require.Equal(t, core.jobRunner, core.calls()[1].FromRunnerUuid)
 
-	replay := decodeHandover(t, f.handOver(handoverBody(nil), f.actor), http.StatusOK)
+	replay := decodeHandoff(t, f.handOver(handoffBody(nil), f.actor), http.StatusOK)
 	require.True(t, replay.Replayed)
-	require.Equal(t, handover.CoreEpoch, replay.CoreEpoch)
+	require.Equal(t, handoff.CoreEpoch, replay.CoreEpoch)
 	require.Len(t, core.calls(), 2, "a committed hand-over replays without asking Core")
-	other := decodeHandover(t, f.handOver(handoverBody(map[string]any{"reason": "another operator"}), uuid.New()), http.StatusOK)
+	other := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"reason": "another operator"}), uuid.New()), http.StatusOK)
 	require.True(t, other.Replayed)
 	require.Equal(t, f.actor, other.ActorId, "the record keeps the actor who handed over")
-	require.Equal(t, []string{model.CodeHandoffDifferent}, decodeHandoverRefusal(t, f.handOver(handoverBody(map[string]any{"runner_id": "missing"}), f.actor)))
+	require.Equal(t, []string{model.CodeHandoffDifferent}, decodeHandoffRefusal(t, f.handOver(handoffBody(map[string]any{"runner_id": "missing"}), f.actor)))
 	f.requireError(f.deploy(queueBody(nil)), http.StatusConflict, "HTTP-409")
 }
 
 func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T) {
-	f, core, _ := newHandoverFixture(t)
-	core.set(func(c *handoverCore) { c.loseAnswer = true })
-	f.requireError(f.handOver(handoverBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
-	require.Equal(t, model.StateCustodyHandoffPrepared, f.handoverState(), "Core may have committed, so the Environment stays fenced")
+	f, core, _ := newHandoffFixture(t)
+	core.set(func(c *handoffCore) { c.loseAnswer = true })
+	f.requireError(f.handOver(handoffBody(nil), f.actor), http.StatusServiceUnavailable, "deployment_admission_unavailable")
+	require.Equal(t, model.StateCustodyHandoffPrepared, f.handoffState(), "Core may have committed, so the Environment stays fenced")
 	before := f.count(`SELECT count(*) FROM deployments`)
 	f.mustQueue(f.deploy(queueBody(nil)))
 	require.Equal(t, before, f.count(`SELECT count(*) FROM deployments`), "a Deployment requested meanwhile only waits")
 
 	// Another operator repeats it after the target Runner was removed: the
 	// stored request goes to Core unchanged.
-	core.set(func(c *handoverCore) { c.targetGone = true })
-	handover := decodeHandover(t, f.handOver(handoverBody(map[string]any{"reason": "another operator"}), uuid.New()), http.StatusCreated)
-	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoverState())
-	require.Equal(t, core.committedEpoch(handover.HandoffId), handover.CoreEpoch, "the retry commits Core's replayed epoch")
-	require.Equal(t, f.actor, handover.ActorId)
+	core.set(func(c *handoffCore) { c.targetGone = true })
+	handoff := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"reason": "another operator"}), uuid.New()), http.StatusCreated)
+	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoffState())
+	require.Equal(t, core.committedEpoch(handoff.HandoffId), handoff.CoreEpoch, "the retry commits Core's replayed epoch")
+	require.Equal(t, f.actor, handoff.ActorId)
 }
 
 func TestHandOverEnvironmentRunnerLiftsTheFenceWhenCoreRefuses(t *testing.T) {
-	f, core, _ := newHandoverFixture(t)
-	core.set(func(c *handoverCore) { c.refuseWith = "rules_do_not_select_target" })
-	require.Equal(t, []string{"rules_do_not_select_target"}, decodeHandoverRefusal(t, f.handOver(handoverBody(nil), f.actor)))
-	require.Empty(t, f.handoverState())
+	f, core, _ := newHandoffFixture(t)
+	core.set(func(c *handoffCore) { c.refuseWith = "rules_do_not_select_target" })
+	require.Equal(t, []string{"rules_do_not_select_target"}, decodeHandoffRefusal(t, f.handOver(handoffBody(nil), f.actor)))
+	require.Empty(t, f.handoffState())
 	f.mustDeploy(queueBody(nil))
 }
 
 func TestHandOverEnvironmentRunnerListsEveryBlockerOnBothSides(t *testing.T) {
-	f, core, _ := newHandoverFixture(t)
+	f, core, _ := newHandoffFixture(t)
 	f.mustDeploy(queueBody(nil))
 	// The running Deployment holds the Environment, its admission is unsettled
 	// in the Data Plane, and Core still guards it.
-	codes := decodeHandoverRefusal(t, f.handOver(handoverBody(nil), f.actor))
+	codes := decodeHandoffRefusal(t, f.handOver(handoffBody(nil), f.actor))
 	require.Equal(t, []string{model.CodeEnvironmentBusy, model.CodeEnvironmentBusy, model.CodeEnvironmentBusy}, codes)
-	require.Empty(t, f.handoverState())
+	require.Empty(t, f.handoffState())
 	require.Len(t, core.calls(), 1)
 	require.True(t, *core.calls()[0].DryRun, "Core only checks while the Data Plane refuses")
 }
 
 func TestHandOverEnvironmentRunnerRefusesBeforeAskingCore(t *testing.T) {
-	f, core, _ := newHandoverFixture(t)
+	f, core, _ := newHandoffFixture(t)
 	denied := uuid.New()
 	f.iam.deny(denied, true)
-	f.requireError(f.handOver(handoverBody(nil), userid.InternalSystemUuid), http.StatusForbidden, "HTTP-403")
-	f.requireError(f.handOver(handoverBody(nil), denied), http.StatusForbidden, "HTTP-403")
-	f.requireError(f.handOver(handoverBody(map[string]any{"reason": " "}), f.actor), http.StatusBadRequest, "HTTP-400")
-	require.Equal(t, []string{model.CodeHandoffTargetUnqualified}, decodeHandoverRefusal(t, f.handOver(handoverBody(map[string]any{"runner_id": queueRunner}), f.actor)))
-	require.Equal(t, []string{model.CodeHandoffTargetUnqualified}, decodeHandoverRefusal(t, f.handOver(handoverBody(map[string]any{"runner_id": "missing"}), f.actor)))
+	f.requireError(f.handOver(handoffBody(nil), userid.InternalSystemUuid), http.StatusForbidden, "HTTP-403")
+	f.requireError(f.handOver(handoffBody(nil), denied), http.StatusForbidden, "HTTP-403")
+	f.requireError(f.handOver(handoffBody(map[string]any{"reason": " "}), f.actor), http.StatusBadRequest, "HTTP-400")
+	require.Equal(t, []string{model.CodeHandoffTargetUnqualified}, decodeHandoffRefusal(t, f.handOver(handoffBody(map[string]any{"runner_id": queueRunner}), f.actor)))
+	require.Equal(t, []string{model.CodeHandoffTargetUnqualified}, decodeHandoffRefusal(t, f.handOver(handoffBody(map[string]any{"runner_id": "missing"}), f.actor)))
 	require.Empty(t, core.calls())
-	require.Empty(t, f.handoverState())
+	require.Empty(t, f.handoffState())
 }

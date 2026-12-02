@@ -1816,8 +1816,8 @@ type EnvironmentFenceCode string
 // Example: acknowledge-outcome
 type EnvironmentFenceRemedy string
 
-// EnvironmentHandover defines model for EnvironmentHandover.
-type EnvironmentHandover struct {
+// EnvironmentHandoff defines model for EnvironmentHandoff.
+type EnvironmentHandoff struct {
 	ActorId openapi_types.UUID `json:"actor_id"`
 
 	// AnchorDeploymentId The state Deployment the target continues from. Omitted when the Environment had none.
@@ -1842,8 +1842,8 @@ type EnvironmentHandover struct {
 	RunnerId string `json:"runner_id"`
 }
 
-// EnvironmentHandoverBlocker defines model for EnvironmentHandoverBlocker.
-type EnvironmentHandoverBlocker struct {
+// EnvironmentHandoffBlocker defines model for EnvironmentHandoffBlocker.
+type EnvironmentHandoffBlocker struct {
 	Code string `json:"code"`
 
 	// DeploymentId The Deployment the blocker is about, if any.
@@ -1851,11 +1851,11 @@ type EnvironmentHandoverBlocker struct {
 	Message      string              `json:"message"`
 }
 
-// EnvironmentHandoverRefusal A standard error whose code is the first blocker's; details lists every blocker.
-type EnvironmentHandoverRefusal struct {
+// EnvironmentHandoffRefusal A standard error whose code is the first blocker's; details lists every blocker.
+type EnvironmentHandoffRefusal struct {
 	Details struct {
 		// Blockers The Data Plane's blockers in check order, then Core's. Codes: already_handed_over_differently, target_not_qualified, current_runner_differs, environment_busy, outcome_unreconciled and Core's environment_not_active, environment_already_native_first, plugin_operation_open, rules_do_not_select_target and state_configuration_differs.
-		Blockers []EnvironmentHandoverBlocker `json:"blockers"`
+		Blockers []EnvironmentHandoffBlocker `json:"blockers"`
 	} `json:"details"`
 
 	// Error Example: environment_busy
@@ -1863,8 +1863,8 @@ type EnvironmentHandoverRefusal struct {
 	Message string `json:"message"`
 }
 
-// EnvironmentHandoverRequest defines model for EnvironmentHandoverRequest.
-type EnvironmentHandoverRequest struct {
+// EnvironmentHandoffRequest defines model for EnvironmentHandoffRequest.
+type EnvironmentHandoffRequest struct {
 	// AttestLegacyWritersStopped Attest that every earlier state-writing Deployment without Runner stop proof has stopped. Accepted only for terminal Deployments whose dispatch window has closed; the hand-over records which ones.
 	AttestLegacyWritersStopped *bool `json:"attest_legacy_writers_stopped,omitempty"`
 
@@ -2734,7 +2734,7 @@ type GetExternalDeploymentReadinessJSONRequestBody = ExternalDeploymentReadiness
 type AdmitExternalDeploymentJSONRequestBody = ExternalDeploymentAdmissionBody
 
 // HandOverEnvironmentRunnerJSONRequestBody defines body for HandOverEnvironmentRunner for application/json ContentType.
-type HandOverEnvironmentRunnerJSONRequestBody = EnvironmentHandoverRequest
+type HandOverEnvironmentRunnerJSONRequestBody = EnvironmentHandoffRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -10110,9 +10110,9 @@ type HandOverEnvironmentRunnerResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *EnvironmentHandover
+	JSON200 *EnvironmentHandoff
 	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *EnvironmentHandover
+	JSON201 *EnvironmentHandoff
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *N400BadRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -10122,18 +10122,18 @@ type HandOverEnvironmentRunnerResponse struct {
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *N404NotFound
 	// JSON409 the response for an HTTP 409 `application/json` response
-	JSON409 *EnvironmentHandoverRefusal
+	JSON409 *EnvironmentHandoffRefusal
 	// JSON503 the response for an HTTP 503 `application/json` response
 	JSON503 *N503Unavailable
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r HandOverEnvironmentRunnerResponse) GetJSON200() *EnvironmentHandover {
+func (r HandOverEnvironmentRunnerResponse) GetJSON200() *EnvironmentHandoff {
 	return r.JSON200
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r HandOverEnvironmentRunnerResponse) GetJSON201() *EnvironmentHandover {
+func (r HandOverEnvironmentRunnerResponse) GetJSON201() *EnvironmentHandoff {
 	return r.JSON201
 }
 
@@ -10158,7 +10158,7 @@ func (r HandOverEnvironmentRunnerResponse) GetJSON404() *N404NotFound {
 }
 
 // GetJSON409 returns the response for an HTTP 409 `application/json` response
-func (r HandOverEnvironmentRunnerResponse) GetJSON409() *EnvironmentHandoverRefusal {
+func (r HandOverEnvironmentRunnerResponse) GetJSON409() *EnvironmentHandoffRefusal {
 	return r.JSON409
 }
 
@@ -12938,14 +12938,14 @@ func ParseHandOverEnvironmentRunnerResponse(rsp *http.Response) (*HandOverEnviro
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest EnvironmentHandover
+		var dest EnvironmentHandoff
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest EnvironmentHandover
+		var dest EnvironmentHandoff
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -12980,7 +12980,7 @@ func ParseHandOverEnvironmentRunnerResponse(rsp *http.Response) (*HandOverEnviro
 		response.JSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest EnvironmentHandoverRefusal
+		var dest EnvironmentHandoffRefusal
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

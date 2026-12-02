@@ -24,8 +24,8 @@ import (
 // retry names the same hand-over and Core can replay its answer.
 var custodyHandoffNamespace = uuid.MustParse("e3293f65-dec5-4b48-afa2-e6741444a891")
 
-// handoverUnavailable answers when Core could not be asked or did not answer.
-func handoverUnavailable(message string) error {
+// handoffUnavailable answers when Core could not be asked or did not answer.
+func handoffUnavailable(message string) error {
 	return &herrors.PlatformOrchestratorError{StatusCode: http.StatusServiceUnavailable, Code: "deployment_admission_unavailable", Message: message}
 }
 
@@ -37,21 +37,21 @@ func handoverUnavailable(message string) error {
 // refusal removes the prepared hand-over, and an unknown answer keeps the
 // Environment fenced until a repetition learns it.
 func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOverEnvironmentRunnerRequestObject) (HandOverEnvironmentRunnerResponseObject, error) {
-	actor, err := s.handoverActor(ctx, request.OrgId)
+	actor, err := s.handoffActor(ctx, request.OrgId)
 	if err != nil {
 		return nil, err
 	}
 	if s.DeploymentAdmissions == nil {
-		return nil, handoverUnavailable("Deployment admission is unavailable; retry after recovery")
+		return nil, handoffUnavailable("Deployment admission is unavailable; retry after recovery")
 	}
-	env, err := s.handoverEnvironment(ctx, request)
+	env, err := s.handoffEnvironment(ctx, request)
 	if e, ok := model.IsErrNotFound(err); ok {
 		return HandOverEnvironmentRunner404JSONResponse{N404NotFoundJSONResponse: Generate404FromModelErr(e)}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	body := ref.DerefOr(request.Body, EnvironmentHandoverRequest{})
+	body := ref.DerefOr(request.Body, EnvironmentHandoffRequest{})
 	dryRun := ref.DerefOr(body.DryRun, false)
 	var stored *model.StateCustodyHandoff
 	var blockers []model.ErrConflict
@@ -61,12 +61,12 @@ func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOver
 		return err
 	})
 	if err == nil && stored == nil {
-		stored, blockers, err = s.prepareHandover(ctx, request, *env, body, actor, dryRun)
+		stored, blockers, err = s.prepareHandoff(ctx, request, *env, body, actor, dryRun)
 	} else if err == nil && stored.NativeTarget.RunnerId != body.RunnerId {
 		err = model.NewErrCodedConflict(model.CodeHandoffDifferent, "the Environment already has a hand-over to another Runner")
 	}
 	if conflict, ok := model.IsErrConflict(err); ok {
-		return handoverRefusal([]model.ErrConflict{conflict}), nil
+		return handoffRefusal([]model.ErrConflict{conflict}), nil
 	}
 	if e, ok := model.IsErrBadRequest(err); ok {
 		return HandOverEnvironmentRunner400JSONResponse{N400BadRequestJSONResponse: Generate400FromModelErr(e)}, nil
@@ -77,21 +77,21 @@ func (s *Server) HandOverEnvironmentRunner(ctx context.Context, request HandOver
 	switch {
 	case stored == nil:
 		// Without a qualified target and the current Runner, Core cannot be asked.
-		return handoverRefusal(blockers), nil
+		return handoffRefusal(blockers), nil
 	case stored.State == model.StateCustodyHandoffCommitted:
-		return HandOverEnvironmentRunner200JSONResponse(handoverToAPI(*stored, true, dryRun)), nil
+		return HandOverEnvironmentRunner200JSONResponse(handoffToAPI(*stored, true, dryRun)), nil
 	case dryRun || len(blockers) > 0:
-		return s.checkHandoverWithCore(ctx, *stored, blockers)
+		return s.checkHandoffWithCore(ctx, *stored, blockers)
 	default:
-		return s.commitHandover(ctx, *stored)
+		return s.commitHandoff(ctx, *stored)
 	}
 }
 
-// prepareHandover resolves a new hand-over from Core and, under the
+// prepareHandoff resolves a new hand-over from Core and, under the
 // Environment lock, checks it and records it as prepared unless refused or a
 // dry run. It returns no hand-over when Core cannot be asked about it.
-func (s *Server) prepareHandover(ctx context.Context, request HandOverEnvironmentRunnerRequestObject, env cp.Environment, body EnvironmentHandoverRequest, actor uuid.UUID, dryRun bool) (*model.StateCustodyHandoff, []model.ErrConflict, error) {
-	h, blockers, err := s.handoverRequest(ctx, request.OrgId, env, body.RunnerId, actor, strings.TrimSpace(body.Reason))
+func (s *Server) prepareHandoff(ctx context.Context, request HandOverEnvironmentRunnerRequestObject, env cp.Environment, body EnvironmentHandoffRequest, actor uuid.UUID, dryRun bool) (*model.StateCustodyHandoff, []model.ErrConflict, error) {
+	h, blockers, err := s.handoffRequest(ctx, request.OrgId, env, body.RunnerId, actor, strings.TrimSpace(body.Reason))
 	if err != nil || len(blockers) > 0 {
 		return nil, blockers, err
 	}
@@ -104,10 +104,10 @@ func (s *Server) prepareHandover(ctx context.Context, request HandOverEnvironmen
 	return stored, blockers, err
 }
 
-// handoverActor admits only an attributable user with runner_write on the
+// handoffActor admits only an attributable user with runner_write on the
 // organization: the actor is the audit record, and Core refuses the system
 // user as well.
-func (s *Server) handoverActor(ctx context.Context, org string) (uuid.UUID, error) {
+func (s *Server) handoffActor(ctx context.Context, org string) (uuid.UUID, error) {
 	actor, authErr := GetAuthenticatedUserIdOr401(ctx)
 	if authErr != nil {
 		return uuid.Nil, authErr
@@ -118,7 +118,7 @@ func (s *Server) handoverActor(ctx context.Context, org string) (uuid.UUID, erro
 	return actor, s.checkOrgAuthorization(ctx, actor, org, PermissionRunnerWrite)
 }
 
-func (s *Server) handoverEnvironment(ctx context.Context, request HandOverEnvironmentRunnerRequestObject) (*cp.Environment, error) {
+func (s *Server) handoffEnvironment(ctx context.Context, request HandOverEnvironmentRunnerRequestObject) (*cp.Environment, error) {
 	response, err := s.ControlPlaneClient.GetEnvironmentWithResponse(ctx, request.OrgId, request.ProjectId, request.EnvId)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get environment")
@@ -133,16 +133,16 @@ func (s *Server) handoverEnvironment(ctx context.Context, request HandOverEnviro
 	return env, nil
 }
 
-// handoverRequest resolves both Runners of a hand-over from Core and refuses
+// handoffRequest resolves both Runners of a hand-over from Core and refuses
 // a target the Data Plane cannot qualify or an Environment without a current
 // Runner.
-func (s *Server) handoverRequest(ctx context.Context, org string, env cp.Environment, runnerID string, actor uuid.UUID, reason string) (model.StateCustodyHandoff, []model.ErrConflict, error) {
+func (s *Server) handoffRequest(ctx context.Context, org string, env cp.Environment, runnerID string, actor uuid.UUID, reason string) (model.StateCustodyHandoff, []model.ErrConflict, error) {
 	h := model.StateCustodyHandoff{OrgID: org, EnvironmentID: env.Uuid, ProjectUUID: *env.ProjectUuid, ActorID: actor, Reason: reason}
 	var blockers []model.ErrConflict
 	unqualified := func(message string) {
 		blockers = append(blockers, model.NewErrCodedConflict(model.CodeHandoffTargetUnqualified, message))
 	}
-	target, err := s.handoverRunner(ctx, org, runnerID)
+	target, err := s.handoffRunner(ctx, org, runnerID)
 	if err != nil {
 		return h, nil, err
 	}
@@ -164,7 +164,7 @@ func (s *Server) handoverRequest(ctx context.Context, org string, env cp.Environ
 	}
 	var from *cp.Runner
 	if env.RunnerId != nil {
-		if from, err = s.handoverRunner(ctx, org, *env.RunnerId); err != nil {
+		if from, err = s.handoffRunner(ctx, org, *env.RunnerId); err != nil {
 			return h, nil, err
 		}
 	}
@@ -176,8 +176,8 @@ func (s *Server) handoverRequest(ctx context.Context, org string, env cp.Environ
 	return h, blockers, nil
 }
 
-// handoverRunner returns the Runner, or nil when Core has none of that ID.
-func (s *Server) handoverRunner(ctx context.Context, org, id string) (*cp.Runner, error) {
+// handoffRunner returns the Runner, or nil when Core has none of that ID.
+func (s *Server) handoffRunner(ctx context.Context, org, id string) (*cp.Runner, error) {
 	response, err := s.ControlPlaneClient.GetRunnerWithResponse(ctx, org, id)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get runner")
@@ -196,25 +196,25 @@ func custodyHandoffID(org string, environment, runner uuid.UUID) uuid.UUID {
 	return uuid.NewHash(sha256.New(), custodyHandoffNamespace, identity, deploymentAdmissionUUIDVersion)
 }
 
-// checkHandoverWithCore adds Core's verdict to the Data Plane's blockers;
+// checkHandoffWithCore adds Core's verdict to the Data Plane's blockers;
 // neither side writes anything.
-func (s *Server) checkHandoverWithCore(ctx context.Context, h model.StateCustodyHandoff, blockers []model.ErrConflict) (HandOverEnvironmentRunnerResponseObject, error) {
+func (s *Server) checkHandoffWithCore(ctx context.Context, h model.StateCustodyHandoff, blockers []model.ErrConflict) (HandOverEnvironmentRunnerResponseObject, error) {
 	_, err := s.DeploymentAdmissions.handOverCustody(ctx, h, true)
 	if conflict, ok := model.IsErrConflict(err); ok {
 		blockers = append(blockers, conflict)
 	} else if err != nil {
-		return nil, handoverUnavailable("Deployment admission is unavailable; retry after recovery")
+		return nil, handoffUnavailable("Deployment admission is unavailable; retry after recovery")
 	}
 	if len(blockers) > 0 {
-		return handoverRefusal(blockers), nil
+		return handoffRefusal(blockers), nil
 	}
-	return HandOverEnvironmentRunner200JSONResponse(handoverToAPI(h, false, true)), nil
+	return HandOverEnvironmentRunner200JSONResponse(handoffToAPI(h, false, true)), nil
 }
 
-// commitHandover asks Core to commit the prepared hand-over h and records
+// commitHandoff asks Core to commit the prepared hand-over h and records
 // Core's answer. Only Core's refusal lifts the fence: after any other failure
 // Core may still have committed, so h stays prepared until a retry learns it.
-func (s *Server) commitHandover(ctx context.Context, h model.StateCustodyHandoff) (HandOverEnvironmentRunnerResponseObject, error) {
+func (s *Server) commitHandoff(ctx context.Context, h model.StateCustodyHandoff) (HandOverEnvironmentRunnerResponseObject, error) {
 	logger := hlogger.TraceScopedLoggerFromCtx(s.Logger, ctx).With(zap.String("org_id", h.OrgID), zap.String("environment_uuid", h.EnvironmentID.String()))
 	answer, err := s.DeploymentAdmissions.handOverCustody(ctx, h, false)
 	if conflict, ok := model.IsErrConflict(err); ok {
@@ -223,11 +223,11 @@ func (s *Server) commitHandover(ctx context.Context, h model.StateCustodyHandoff
 		}); err != nil {
 			return nil, err
 		}
-		return handoverRefusal([]model.ErrConflict{conflict}), nil
+		return handoffRefusal([]model.ErrConflict{conflict}), nil
 	}
 	if err != nil {
 		logger.Warn("Core did not answer the hand-over; the Environment stays fenced", zap.Error(err))
-		return nil, handoverUnavailable("Core did not confirm the hand-over; the Environment stays fenced until the identical request is repeated")
+		return nil, handoffUnavailable("Core did not confirm the hand-over; the Environment stays fenced until the identical request is repeated")
 	}
 	var committed *model.StateCustodyHandoff
 	if err := s.inTx(ctx, func(tx model.Tx) error {
@@ -238,11 +238,11 @@ func (s *Server) commitHandover(ctx context.Context, h model.StateCustodyHandoff
 		return nil, err
 	}
 	logger.Info("Environment custody handed over", zap.String("from_runner_id", h.FromRunnerID), zap.String("runner_id", h.NativeTarget.RunnerId))
-	return HandOverEnvironmentRunner201JSONResponse(handoverToAPI(*committed, false, false)), nil
+	return HandOverEnvironmentRunner201JSONResponse(handoffToAPI(*committed, false, false)), nil
 }
 
-func handoverToAPI(h model.StateCustodyHandoff, replayed, dryRun bool) EnvironmentHandover {
-	out := EnvironmentHandover{
+func handoffToAPI(h model.StateCustodyHandoff, replayed, dryRun bool) EnvironmentHandoff {
+	out := EnvironmentHandoff{
 		HandoffId: h.HandoffID, EnvironmentUuid: h.EnvironmentID, FromRunnerId: h.FromRunnerID, RunnerId: h.NativeTarget.RunnerId,
 		AttestedDeploymentIds: h.AttestedDeploymentIDs, ActorId: h.ActorID, Reason: h.Reason, Replayed: replayed, DryRun: dryRun,
 	}
@@ -255,13 +255,13 @@ func handoverToAPI(h model.StateCustodyHandoff, replayed, dryRun bool) Environme
 	return out
 }
 
-// handoverRefusal is a standard conflict carrying the first blocker's code,
+// handoffRefusal is a standard conflict carrying the first blocker's code,
 // with every blocker in its details.
-func handoverRefusal(blockers []model.ErrConflict) HandOverEnvironmentRunner409JSONResponse {
+func handoffRefusal(blockers []model.ErrConflict) HandOverEnvironmentRunner409JSONResponse {
 	first := Generate409FromModelErr(blockers[0])
 	refusal := HandOverEnvironmentRunner409JSONResponse{Error: first.Error, Message: first.Message}
 	for _, blocker := range blockers {
-		item := EnvironmentHandoverBlocker{Code: Generate409FromModelErr(blocker).Error, Message: blocker.Message}
+		item := EnvironmentHandoffBlocker{Code: Generate409FromModelErr(blocker).Error, Message: blocker.Message}
 		if blocker.DeploymentID.IsSet() {
 			id := blocker.DeploymentID.Must()
 			item.DeploymentId = &id

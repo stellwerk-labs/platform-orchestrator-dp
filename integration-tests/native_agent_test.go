@@ -148,7 +148,7 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 	}
 	refusal := func(t *testing.T, body map[string]any) string {
 		t.Helper()
-		var refused api.EnvironmentHandoverRefusal
+		var refused api.EnvironmentHandoffRefusal
 		handOver(t, body, http.StatusConflict, &refused)
 		return refused.Error
 	}
@@ -175,19 +175,19 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 		require.Equal(t, "rules_do_not_select_target", refusal(t, toAgent()))
 	})
 	selectRunner(t, control, org, project.Id, envType.Id, nativeRunner.Id)
-	var dryRun api.EnvironmentHandover
+	var dryRun api.EnvironmentHandoff
 	handOver(t, toAgent("dry_run", true), http.StatusOK, &dryRun)
 	require.True(t, dryRun.DryRun, "the dry run finds no blocker")
-	var handover api.EnvironmentHandover
-	handOver(t, toAgent(), http.StatusCreated, &handover)
-	require.Equal(t, jobRunner.Id, handover.FromRunnerId)
-	require.Equal(t, nativeRunner.Id, handover.RunnerId)
-	require.Equal(t, &first.Id, handover.AnchorDeploymentId)
-	require.Empty(t, handover.AttestedDeploymentIds, "the job Runner proved that it stopped")
-	var replay api.EnvironmentHandover
+	var handoff api.EnvironmentHandoff
+	handOver(t, toAgent(), http.StatusCreated, &handoff)
+	require.Equal(t, jobRunner.Id, handoff.FromRunnerId)
+	require.Equal(t, nativeRunner.Id, handoff.RunnerId)
+	require.Equal(t, &first.Id, handoff.AnchorDeploymentId)
+	require.Empty(t, handoff.AttestedDeploymentIds, "the job Runner proved that it stopped")
+	var replay api.EnvironmentHandoff
 	handOver(t, toAgent(), http.StatusOK, &replay)
 	require.True(t, replay.Replayed)
-	require.Equal(t, handover.HandoffId, replay.HandoffId)
+	require.Equal(t, handoff.HandoffId, replay.HandoffId)
 
 	// The agent continues from the job's state: neither the same manifest nor a
 	// rollback to the job's Deployment changes a resource.
