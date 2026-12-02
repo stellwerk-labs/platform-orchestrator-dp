@@ -90,6 +90,7 @@ func TestRetiredJobRunnersRequireHandOver(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, http.StatusConflict, refused.StatusCode(), string(refused.Body))
 	require.Equal(t, "job_runner_retired", refused.JSON409.Error)
+	require.Contains(t, refused.JSON409.Message, "point the rules at a native agent", "Core refused, not the Data Plane")
 
 	f.handOver(t)
 	outputs := MustRunDeploymentAndGetOutputs(t, f.data, f.org, f.project, f.environment.Id, f.manifest)
