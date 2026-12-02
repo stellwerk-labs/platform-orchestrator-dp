@@ -186,3 +186,9 @@ The Data Plane suite builds the Data Plane from source, already has real Core ad
 - An Environment has one hand-over, identified by its target Runner. Repeating it, by any user with `runner_write`, sends the stored request to Core unchanged and resolves nothing again, so a removed target Runner, a changed catalogue or an absent actor cannot leave the fence up for good. The record keeps the original actor and reason, which Core's exact replay needs. A commit whose prepared record a concurrent attempt has just discarded records it again: Core's record is the truth. These came from an independent review.
 - The acting user needs `runner_write` on the organization and must be attributable, like `acknowledge-outcome`; Core refuses the system user anyway.
 - The public route is a new Score route next to `runner-rollouts`; the Helm chart's Data Plane route list needs the path too.
+
+## 2026-12-01: What the hand-over journey proves end to end
+
+- `TestHandOverJobRunnerEnvironmentToNativeAgent` runs in `make test-native-agent` next to the first native test: it needs the same agent fixture, adds about 6 seconds, and stays far inside the step's 5-minute budget.
+- "A deployment through the old job Runner after the hand-over" has no Data Plane path: every Deployment takes its Runner from Core's assignment, and retained job-Runner plans are not exposed. The journey therefore points the rules back at the job Runner and asserts Core's 409 on reassigning it and the Data Plane's `already_handed_over_differently` on a hand-back. The Data Plane's own refusal of job Runners is proven by the model and API tests.
+- The rollback to the job Runner's Deployment through the agent succeeds with no resource change, so the journey asserts it instead of leaving the design's open question.

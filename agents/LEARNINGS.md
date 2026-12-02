@@ -193,3 +193,7 @@ A native Deployment is refused until every one of these holds: the Data Plane ha
 ## 2026-12-01: Unpublished SDK changes in this repository
 
 The root module pins both SDKs by pseudo-version, its own `shared/` included, so a regenerated `shared/genclient` is invisible to `integration-tests` until it is published. Call a new operation there with `pinActorJSON` and decode into `internal/api` types. A local `replace` of the Control Plane SDK must be prepared with `scripts/prepare-sdk-license.py`, or the image's license collection refuses it, and it must stay out of commits.
+
+## 2026-12-01: The Compose router keeps a removed route path
+
+score-compose stores routes in shared state and kept the old path of a renamed route in the router's nginx configuration, so the new path still reached Core. After changing a route path, run `make clean` before generating the stack again. The router also takes the first matching location, so a Data Plane path inside a Core-owned prefix never reaches the Data Plane.

@@ -46,9 +46,14 @@ func mustPinScopePrincipal(t *testing.T, orgID string, grants ...pinScopeGrant) 
 		})
 		require.NoError(t, err)
 		require.Equal(t, http.StatusCreated, membership.StatusCode(), string(membership.Body))
+		resource := grant.Scope
+		if resource == "" {
+			// An unscoped membership grants its permissions on the organization.
+			resource = "organization:" + orgID
+		}
 		checks := make([]iam.ResourcePermissionCheck, 0, len(grant.Permissions))
 		for _, permission := range grant.Permissions {
-			checks = append(checks, iam.ResourcePermissionCheck{Resource: grant.Scope, Permission: permission})
+			checks = append(checks, iam.ResourcePermissionCheck{Resource: resource, Permission: permission})
 		}
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			allowed, err := internalIAM.InternalAuthorizeWithResponse(t.Context(), iam.InternalAuthorizeBody{UserId: actor, Checks: checks})

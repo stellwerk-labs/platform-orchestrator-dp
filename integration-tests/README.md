@@ -72,6 +72,14 @@ same `DATABASE_PORT` override; no CP or Runner rebuild is needed.
   and a PostgreSQL primary with a synchronous standby for the worker. The
   worker is the Runner image's own binary and OpenTofu, copied out of
   `RUNNER_IMAGE` and run as a host process, so this target needs a Linux host.
+- `TestHandOverJobRunnerEnvironmentToNativeAgent` (also `make test-native-agent`)
+  deploys an Environment through a `kubernetes` job Runner, points the Runner
+  rules at a native agent with the same state configuration and hands the
+  Environment over. Before that, it is refused while a Deployment runs and while
+  the rules select another Runner. The agent then deploys the same manifest with
+  no resource change and the same outputs, and the job Runner cannot take the
+  Environment back. The job runs on the runner cluster, so the stack needs the
+  cluster network `make test` connects.
 
 The static-provider destroy fixture retains an older Deployment row briefly
 using a database row lock while inspecting the real CP-triggered destroy. This

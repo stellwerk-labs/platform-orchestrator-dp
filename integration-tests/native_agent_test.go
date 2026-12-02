@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/api"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/ref"
 	dp "github.com/stellwerk-labs/platform-orchestrator-dp/shared/v3/genclient"
 )
@@ -101,6 +102,176 @@ func TestNativeAgentAppliesDefaultPipeline(t *testing.T) {
 	require.NoError(t, err, "the agent's result never crossed the wire")
 	_, err = results.NextMsg(2 * time.Second)
 	require.ErrorIs(t, err, nats.ErrTimeout, "the agent delivered its result more than once")
+}
+
+// An Environment a job Runner deployed moves to a native agent on the same
+// state configuration. The agent then applies the same manifest again and
+// changes nothing: it continues from the state the job left.
+func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
+	control := MustControlPlaneClient(t)
+	org := MustCreateOrgId(t, MustInternalControlPlaneClient(t))
+	project := MustCreateProject(t, control, org, "handover")
+	envType := MustCreateEnvType(t, control, org, "development")
+	jobRunner := MustCreateRunnerWithRule(t, control, org, "job-runner", project.Id, envType.Id, nil)
+	environment := MustCreateEnv(t, control, org, envType.Id, project.Id, "handover")
+	require.False(t, ref.DerefOr(environment.NativeFirstEligible, false), "the Environment starts on the job Runner")
+
+	agent := newNativeAgent(t, org, "native-runner")
+	registration := agent.registration(t)
+	var configuration cp.RunnerConfiguration
+	require.NoError(t, configuration.FromNativeAgentRunnerConfiguration(registration))
+	nativeRunner := registerRunner(t, control, configuration, org, "native-runner")
+	agent.start(t, *nativeRunner.Uuid, registration.NativeExecution.ToolsDigest)
+
+	resourceType := MustCreateResourceType(t, control, org, "marker")
+	MustCreateModuleAndRule(t, control, org, cp.ModuleCreateBody{
+		Id: "marker", ResourceType: resourceType.Id, ModuleSource: "inline", ModuleSourceCode: ref.Ref(nativeMarkerModule),
+	})
+	actor := mustPinScopePrincipal(t, org,
+		pinScopeGrant{Scope: "env:" + environment.Uuid.String(), Permissions: []string{"deployment_write", "deployment_read"}},
+		pinScopeGrant{Permissions: []string{"runner_write"}})
+	data := MustDataPlaneClientWithUserId(t, actor.String())
+	manifest := dp.DeploymentManifest{Workloads: map[string]dp.DeploymentManifestWorkload{"application": {
+		Resources: map[string]dp.DeploymentManifestResource{"marker": {Type: resourceType.Id}},
+		Outputs:   map[string]string{"VALUE": "${resources.marker.outputs.value}"},
+	}}}
+	handOver := func(t *testing.T, body map[string]any, status int, result any) {
+		t.Helper()
+		pinActorJSON(t, actor, http.MethodPost, "/orgs/"+org+"/projects/"+project.Id+"/envs/"+environment.Id+"/hand-over-runner", body, "", status, result)
+	}
+	toAgent := func(fields ...any) map[string]any {
+		body := map[string]any{"runner_id": nativeRunner.Id, "reason": "move the Environment to its native agent"}
+		for i := 0; i < len(fields); i += 2 {
+			body[fields[i].(string)] = fields[i+1]
+		}
+		return body
+	}
+	refusal := func(t *testing.T, body map[string]any) string {
+		t.Helper()
+		var refused api.EnvironmentHandoverRefusal
+		handOver(t, body, http.StatusConflict, &refused)
+		return refused.Error
+	}
+
+	// The job Runner applies the manifest for real.
+	identity, recipient := GetAgeIdentityAndRecipient(t)
+	created, err := data.CreateDeploymentWithResponse(t.Context(), org, &dp.CreateDeploymentParams{}, dp.CreateDeploymentJSONRequestBody{
+		ProjectId: project.Id, EnvId: environment.Id, Mode: dp.DeploymentCreateBodyModeDeploy, Manifest: &manifest, EncryptedOutputsRecipient: &recipient,
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, created.StatusCode(), string(created.Body))
+	first := created.JSON201
+	require.Equal(t, jobRunner.Id, first.RunnerId)
+	t.Run("refused while a deployment is executing", func(t *testing.T) {
+		require.Equal(t, "environment_busy", refusal(t, toAgent()))
+	})
+	completed := MustWaitForDeploymentComplete(t, data, org, first.Id)
+	require.Equal(t, "succeeded", completed.Status, completed.StatusMessage)
+	firstOutputs := deploymentOutputs(t, data, org, first.Id, identity)
+	require.Equal(t, map[string]any{"application": map[string]any{"VALUE": "applied"}}, firstOutputs)
+	waitAdmissionSettled(t, first.Id)
+
+	t.Run("refused to a Runner the rules do not select", func(t *testing.T) {
+		require.Equal(t, "rules_do_not_select_target", refusal(t, toAgent()))
+	})
+	selectRunner(t, control, org, project.Id, envType.Id, nativeRunner.Id)
+	var dryRun api.EnvironmentHandover
+	handOver(t, toAgent("dry_run", true), http.StatusOK, &dryRun)
+	require.True(t, dryRun.DryRun, "the dry run finds no blocker")
+	var handover api.EnvironmentHandover
+	handOver(t, toAgent(), http.StatusCreated, &handover)
+	require.Equal(t, jobRunner.Id, handover.FromRunnerId)
+	require.Equal(t, nativeRunner.Id, handover.RunnerId)
+	require.Equal(t, &first.Id, handover.AnchorDeploymentId)
+	require.Empty(t, handover.AttestedDeploymentIds, "the job Runner proved that it stopped")
+	var replay api.EnvironmentHandover
+	handOver(t, toAgent(), http.StatusOK, &replay)
+	require.True(t, replay.Replayed)
+	require.Equal(t, handover.HandoffId, replay.HandoffId)
+
+	// The agent continues from the job's state: neither the same manifest nor a
+	// rollback to the job's Deployment changes a resource.
+	requireUnchanged := func(deployment uuid.UUID) {
+		t.Helper()
+		got, err := data.GetDeploymentWithResponse(t.Context(), org, deployment)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, got.StatusCode(), string(got.Body))
+		require.Equal(t, nativeRunner.Id, got.JSON200.RunnerId)
+		pipeline, err := data.GetDeploymentPipelineWithResponse(t.Context(), org, deployment)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, pipeline.StatusCode(), string(pipeline.Body))
+		require.Empty(t, pipeline.JSON200.Definition.Steps)
+		require.Equal(t, &dp.PipelineResourceChanges{}, pipeline.JSON200.Progress.ApplyChanges, "the apply changed resources")
+		waitAdmissionSettled(t, deployment)
+	}
+	outputs := MustRunDeploymentAndGetOutputs(t, data, org, project.Id, environment.Id, manifest)
+	require.Equal(t, firstOutputs, outputs)
+	deployments, err := data.ListDeploymentsWithResponse(t.Context(), org, &dp.ListDeploymentsParams{ProjectId: &project.Id, EnvId: &environment.Id})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, deployments.StatusCode(), string(deployments.Body))
+	require.Len(t, deployments.JSON200.Items, 2)
+	second := deployments.JSON200.Items[0]
+	require.Equal(t, first.Id, deployments.JSON200.Items[1].Id)
+	require.Equal(t, "succeeded", second.Status)
+	require.Equal(t, &dp.DeploymentPipelineSummary{Id: "default", Version: 1, Name: "Apply", Strategy: "apply", Phase: "completed", InfrastructureApplied: true}, second.Pipeline)
+	requireUnchanged(second.Id)
+
+	rolledBack, err := data.CreateDeploymentWithResponse(t.Context(), org, &dp.CreateDeploymentParams{}, dp.CreateDeploymentJSONRequestBody{
+		ProjectId: project.Id, EnvId: environment.Id, Mode: dp.DeploymentCreateBodyModeRollback, RollbackToDeploymentId: &first.Id, EncryptedOutputsRecipient: &recipient,
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, rolledBack.StatusCode(), string(rolledBack.Body))
+	rollback := MustWaitForDeploymentComplete(t, data, org, rolledBack.JSON201.Id)
+	require.Equal(t, "succeeded", rollback.Status, rollback.StatusMessage)
+	require.Equal(t, firstOutputs, deploymentOutputs(t, data, org, rollback.Id, identity))
+	requireUnchanged(rollback.Id)
+
+	t.Run("the old job Runner cannot take the Environment back", func(t *testing.T) {
+		selectRunner(t, control, org, project.Id, envType.Id, jobRunner.Id)
+		refreshed, err := control.UpdateRunnerInAnEnvironmentWithResponse(t.Context(), org, project.Id, environment.Id, &cp.UpdateRunnerInAnEnvironmentParams{})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusConflict, refreshed.StatusCode(), string(refreshed.Body))
+		require.Equal(t, "already_handed_over_differently", refusal(t, map[string]any{"runner_id": jobRunner.Id, "reason": "hand it back"}))
+	})
+}
+
+// deploymentOutputs decrypts a finished Deployment's outputs.
+func deploymentOutputs(t *testing.T, data dp.ClientWithResponsesInterface, org string, deployment uuid.UUID, identity *age.X25519Identity) map[string]any {
+	t.Helper()
+	response, err := data.GetDeploymentEncryptedOutputsWithResponse(t.Context(), org, deployment)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, response.StatusCode(), string(response.Body))
+	var outputs map[string]any
+	require.NoError(t, json.Unmarshal([]byte(decryptOutputs(t, identity, []byte(response.JSON200.Raw))), &outputs))
+	return outputs
+}
+
+// waitAdmissionSettled waits until Core has settled the Deployment's admission,
+// which the next admission of its Environment requires.
+func waitAdmissionSettled(t *testing.T, deployment uuid.UUID) {
+	t.Helper()
+	database := MustDatabaseConn(t)
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		var settled bool
+		assert.NoError(c, database.QueryRowContext(t.Context(), `SELECT core_settled_at IS NOT NULL FROM deployment_admission_receipts WHERE deployment_id=$1`, deployment).Scan(&settled))
+		assert.True(c, settled)
+	}, 30*time.Second, 200*time.Millisecond)
+}
+
+// selectRunner makes the project's only Runner rule for the Environment type select runner.
+func selectRunner(t *testing.T, control cp.ClientWithResponsesInterface, org, project, envType, runner string) {
+	t.Helper()
+	rules, err := control.ListRunnerRulesInOrgWithResponse(t.Context(), org, &cp.ListRunnerRulesInOrgParams{ByProjectId: &project, ByEnvTypeId: &envType})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, rules.StatusCode(), string(rules.Body))
+	for _, rule := range rules.JSON200.Items {
+		deleted, err := control.DeleteRunnerRuleInOrgWithResponse(t.Context(), org, rule.Id)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusNoContent, deleted.StatusCode(), string(deleted.Body))
+	}
+	created, err := control.CreateRunnerRuleInOrgWithResponse(t.Context(), org, cp.CreateRunnerRuleInOrgJSONRequestBody{ProjectId: &project, EnvTypeId: &envType, RunnerId: runner})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, created.StatusCode(), string(created.Body))
 }
 
 // nativeAgent is one `runner rollout` worker and the private files of its site.
