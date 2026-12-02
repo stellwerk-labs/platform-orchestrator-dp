@@ -197,3 +197,7 @@ The root module pins both SDKs by pseudo-version, its own `shared/` included, so
 ## 2026-12-01: The Compose router keeps a removed route path
 
 score-compose stores routes in shared state and kept the old path of a renamed route in the router's nginx configuration, so the new path still reached Core. After changing a route path, run `make clean` before generating the stack again. The router also takes the first matching location, so a Data Plane path inside a Core-owned prefix never reaches the Data Plane.
+
+## 2026-12-01: The runner cluster caches Compose addresses
+
+The native bootstrap recreates the Gateway and the Data Plane, and Compose may hand them each other's old addresses. The kind cluster's CoreDNS answers from its 30-second cache, so a Job that started right after the bootstrap fetched its bundle from the Data Plane and got 404. Restart CoreDNS after any step that recreates a service Jobs call.

@@ -96,6 +96,10 @@ test-native-agent:
 	@test -f compose.yaml
 	$(MAKE) test-environment
 	python3 bootstrap-admission.py --iam-port $(IAM_PORT) --native-agent --native-gateway-port $(NATIVE_GATEWAY_PORT) --native-postgres-port $(NATIVE_POSTGRES_PORT)
+	@# The bootstrap recreates the Gateway and the Data Plane, which can swap their addresses. The
+	@# runner cluster's DNS caches names for 30 seconds, so a Job would reach the old address.
+	$(KUBECTL) -n kube-system rollout restart deployment/coredns
+	$(KUBECTL) -n kube-system rollout status deployment/coredns --timeout=60s
 	@set -eu; container=$$(docker create "$(RUNNER_TEST_IMAGE)"); trap 'docker rm "$$container" >/dev/null' EXIT INT TERM; \
 	mkdir -p .score-compose/native-agent/bin; \
 	docker cp -q "$$container:/opt/runner/runner" .score-compose/native-agent/bin/runner; \
