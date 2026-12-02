@@ -364,11 +364,14 @@ func assignEnvironmentRunner(ctx context.Context, cp platformorchestratorcp.Clie
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get environment")
 	}
-	if assigned.StatusCode() != http.StatusOK || assigned.JSON200 == nil || assigned.JSON200.RunnerId == nil {
-		return nil, errors.Errorf("unexpected Environment after Core chose its Runner: %s", assigned.Status())
+	if assigned.StatusCode() != http.StatusOK || assigned.JSON200 == nil {
+		return nil, errors.Errorf("unexpected status code when getting environment: %s", assigned.Status())
 	}
 	if assigned.JSON200.Uuid != env.Uuid {
 		return nil, model.NewErrConflict("the Environment was replaced while Core chose its Runner")
+	}
+	if assigned.JSON200.RunnerId == nil {
+		return nil, errors.New("Core chose no Runner for the Environment")
 	}
 	return assigned.JSON200, nil
 }

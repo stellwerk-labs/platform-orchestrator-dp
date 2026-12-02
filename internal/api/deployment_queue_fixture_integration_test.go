@@ -62,8 +62,8 @@ type queueCore struct {
 	// runnerRefusal leaves the Environment without a Runner, and Core refuses to choose one with it.
 	runnerRefusal *coreapi.N409Conflict
 	// replacement leaves the Environment without a Runner. Core chooses one and
-	// then answers the Environment under this UUID, as if it had been deleted
-	// and created again meanwhile.
+	// then answers an Environment of this UUID that has none yet, as if it had
+	// been deleted and created again meanwhile.
 	replacement *uuid.UUID
 	replaced    bool
 }
@@ -89,7 +89,7 @@ func (c *queueCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	c.mu.Unlock()
 	runner, environment := ref.Ref(queueRunner), c.envUUID
-	if refusal != nil || replacement != nil && !replaced {
+	if refusal != nil || replacement != nil {
 		runner = nil
 	}
 	if replaced {
