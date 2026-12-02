@@ -105,7 +105,7 @@ func requireDeploymentAcceptance(ctx context.Context, tx Tx, queueID uuid.UUID, 
 	}
 	if retired && jobRunner != "" {
 		return NewErrCodedConflict(CodeJobRunnerRetired, fmt.Sprintf(
-			"Runner '%s' is a job Runner, and job Runners are retired in this installation; hand the Environment over to a native agent: POST /orgs/%s/projects/%s/envs/%s/hand-over-runner (octl environments hand-over-runner %s %s --runner <agent>)",
+			"Runner '%s' is a job Runner, and job Runners are retired in this installation; hand the Environment over to a native agent: POST /orgs/%s/projects/%s/envs/%s/hand-over-runner (octl environments hand-over-runner %s %s --runner <agent> --reason <text>)",
 			jobRunner, org, project, env, project, env))
 	}
 	if !enabled {

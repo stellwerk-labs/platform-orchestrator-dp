@@ -193,7 +193,7 @@ func TestRetiredJobRunnersRejectEveryNewDeploymentMode(t *testing.T) {
 	_, err = f.create(t, DeploymentModeDeploy, func(p *CreateDeploymentParams) { p.QueueItemID = opt.Of(item.ID); p.CreatedBy = item.CreatedBy })
 	require.ErrorIs(t, err, ErrJobRunnerRetired, "a queued request gets no exemption")
 	require.ErrorContains(t, err, "Runner 'runner' is a job Runner")
-	require.ErrorContains(t, err, "POST /orgs/queue-org/projects/p/envs/e/hand-over-runner (octl environments hand-over-runner p e --runner <agent>)")
+	require.ErrorContains(t, err, "POST /orgs/queue-org/projects/p/envs/e/hand-over-runner (octl environments hand-over-runner p e --runner <agent> --reason <text>)")
 }
 
 func TestRetiredJobRunnersKeepNativeDeployments(t *testing.T) {

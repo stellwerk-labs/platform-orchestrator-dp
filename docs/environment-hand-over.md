@@ -234,7 +234,8 @@ From then on, every Runner type except `native-agent` is retired:
 
 - Every new Deployment on a job Runner is refused with `409
   job_runner_retired`. The message names the Runner, this path and `octl
-  environments hand-over-runner <project> <environment> --runner <agent>`.
+  environments hand-over-runner <project> <environment> --runner <agent>
+  --reason <text>`.
   That covers deploys, plans, rollbacks, retained plans and plugin
   dispatches.
 - A queued request on a job Runner is rejected with reason

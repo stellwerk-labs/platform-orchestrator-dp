@@ -10,7 +10,8 @@ keep working. Every Runner type except `native-agent` is retired.
 
 After the switch, every new Deployment on a job Runner is refused with `409
 job_runner_retired`, whose message names the hand-over to a native agent and
-`octl environments hand-over-runner <project> <environment> --runner <agent>`.
+`octl environments hand-over-runner <project> <environment> --runner <agent>
+--reason <text>`.
 Queued job requests are rejected when promoted, an Environment destroy ends in
 `delete_failed`, and job Runner observations are answered `unsupported`.
 Deployments created before the switch finish; `job_runner_deployments` counts
