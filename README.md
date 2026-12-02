@@ -100,6 +100,13 @@ Plane record are new work; existing retries, TTLs and deadlines still apply.
 The GUI counts executing and queued records, not a proof of stopped external
 effects. Maintenance does not stop services or carry out upgrades.
 
+The same resource retires job Runners: `PUT` with `{"job_runners_retired":
+true}` sets it for good, and `false` afterwards answers `409
+job_runner_retirement_irreversible`. A body may change `enabled`,
+`job_runners_retired` or both; every write advances the shared revision.
+`job_runner_deployments` counts the executing Deployments without a native
+target. Schema 58's down migration refuses while job Runners are retired.
+
 All Data Plane replicas must be upgraded before relying on the gate. Its
 singleton row is shared by those replicas and survives restarts. Use the matching
 Helm routes and Console. The optional integration-tag

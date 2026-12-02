@@ -17,7 +17,7 @@
     "/platform-settings/deployments": {
       "get": {
         "operationId": "GetDeploymentMaintenance",
-        "description": "Requires platform_settings_read. Maintenance rejects new durable deployment and queue entries with HTTP 503 system_maintenance. Existing accepted deployments and queued requests continue. Future Rollout stages and new Drift/plan runs are new work. Reads, results and cancellations remain available. This setting does not stop services or prove all external effects are finished.",
+        "description": "Requires platform_settings_read. Maintenance rejects new durable deployment and queue entries with HTTP 503 system_maintenance. Existing accepted deployments and queued requests continue. Future Rollout stages and new Drift/plan runs are new work. Reads, results and cancellations remain available. This setting does not stop services or prove all external effects are finished. job_runners_retired retires every Runner type except native-agent; it is one-way. job_runner_deployments counts the executing Deployments without a native target.",
         "responses": {
           "200": {
             "description": "Current settings. No-store; revision is also returned as an ETag.",
@@ -49,7 +49,7 @@
       },
       "put": {
         "operationId": "UpdateDeploymentMaintenance",
-        "description": "Requires platform_settings_write. Cookie-authenticated browser writes require the exact configured Console Origin. Maintenance rejects new durable deployment and queue entries with HTTP 503 system_maintenance. Existing accepted deployments and queued requests continue. Future Rollout stages and new Drift/plan runs are new work. Reads, results and cancellations remain available. This setting does not stop services or prove all external effects are finished.",
+        "description": "Requires platform_settings_write. Cookie-authenticated browser writes require the exact configured Console Origin. The body changes enabled, job_runners_retired or both; an omitted field keeps its value. Every write advances the revision, which maintenance and retirement share. Maintenance rejects new durable deployment and queue entries with HTTP 503 system_maintenance. Existing accepted deployments and queued requests continue. Future Rollout stages and new Drift/plan runs are new work. Reads, results and cancellations remain available. This setting does not stop services or prove all external effects are finished. job_runners_retired retires every Runner type except native-agent; it is one-way. job_runner_deployments counts the executing Deployments without a native target. Setting job_runners_retired to false after it was true is refused with HTTP 409 job_runner_retirement_irreversible.",
         "parameters": [
           {
             "in": "header",
@@ -68,14 +68,16 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": [
-                  "enabled"
-                ],
                 "properties": {
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "job_runners_retired": {
+                    "type": "boolean",
+                    "description": "true retires job Runners for good; false is accepted only while they are not retired."
                   }
-                }
+                },
+                "minProperties": 1
               }
             }
           }
@@ -106,6 +108,9 @@
           },
           "403": {
             "description": "Required platform permission or exact Console origin missing"
+          },
+          "409": {
+            "description": "job_runner_retirement_irreversible: job Runner retirement cannot be undone"
           },
           "412": {
             "description": "Settings revision changed; reload and retry"
@@ -270,9 +275,19 @@
           "enabled": {
             "type": "boolean"
           },
+          "job_runners_retired": {
+            "type": "boolean",
+            "description": "Set once and never cleared."
+          },
           "executing_deployments": {
             "type": "integer",
             "format": "int64"
+          },
+          "job_runner_deployments": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Executing Deployments without a native target, which job Runners still run."
           },
           "queued_deployments": {
             "type": "integer",
@@ -299,7 +314,9 @@
           "updated_at",
           "updated_by",
           "enabled",
+          "job_runners_retired",
           "executing_deployments",
+          "job_runner_deployments",
           "queued_deployments",
           "runner_reservations",
           "unsettled_admissions",

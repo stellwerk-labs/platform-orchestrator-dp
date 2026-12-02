@@ -12,12 +12,16 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
+	"github.com/stellwerk-labs/golib/herrors"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/model"
 	iamapi "github.com/stellwerk-labs/platform-orchestrator-iam/shared/genclient"
 	"github.com/stellwerk-labs/platform-orchestrator-iam/shared/userid"
+	"go.uber.org/zap"
 )
 
 const systemMaintenanceCode = "system_maintenance"
+
+const jobRunnerRetirementIrreversibleCode = "job_runner_retirement_irreversible"
 
 const maximumSettingsBodyBytes = 32 * 1024
 
@@ -70,22 +74,30 @@ func (s *Server) putInstallationMaintenance(c echo.Context) error {
 		return err
 	}
 	var body struct {
-		Enabled *bool `json:"enabled"`
+		Enabled           *bool `json:"enabled"`
+		JobRunnersRetired *bool `json:"job_runners_retired"`
 	}
 	revision, err := decodeSettingsMutation(c, s.UiHostUrl, &body)
 	if err != nil {
 		return err
 	}
 
-	if body.Enabled == nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "enabled must be a boolean")
+	if body.Enabled == nil && body.JobRunnersRetired == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "enabled or job_runners_retired must be a boolean")
 	}
-	value, err := model.UpdateInstallationMaintenance(c.Request().Context(), s.Database, actor, revision, model.InstallationMaintenanceChange{Enabled: body.Enabled})
+	value, err := model.UpdateInstallationMaintenance(c.Request().Context(), s.Database, actor, revision,
+		model.InstallationMaintenanceChange{Enabled: body.Enabled, JobRunnersRetired: body.JobRunnersRetired})
+	if errors.Is(err, model.ErrJobRunnerRetirementIrreversible) {
+		return &herrors.PlatformOrchestratorError{StatusCode: http.StatusConflict, Code: jobRunnerRetirementIrreversibleCode, Message: err.Error()}
+	}
 	if errors.Is(err, model.ErrSettingsRevision) {
 		return echo.NewHTTPError(http.StatusPreconditionFailed, err.Error())
 	}
 	if err != nil {
 		return err
+	}
+	if body.JobRunnersRetired != nil && *body.JobRunnersRetired {
+		s.Logger.Info("job Runners retired", zap.String("actor", actor.String()), zap.Int64("revision", value.Revision))
 	}
 	c.Response().Header().Set("ETag", `"`+strconv.FormatInt(value.Revision, 10)+`"`)
 	return c.JSON(http.StatusOK, value)

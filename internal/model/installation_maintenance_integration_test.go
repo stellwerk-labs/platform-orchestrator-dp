@@ -3,10 +3,14 @@
 package model
 
 import (
+	"context"
+	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pressly/goose/v3"
+	"github.com/stellwerk-labs/golib/hstandardoutbox"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/opt"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/ref"
 	"github.com/stretchr/testify/require"
@@ -98,4 +102,65 @@ func TestMaintenanceCountsRunnerWorkAfterWatchdogFailure(t *testing.T) {
 	state, err = ReadInstallationMaintenance(f.ctx, f.store)
 	require.NoError(t, err)
 	require.Zero(t, state.Runners)
+}
+
+func TestJobRunnerRetirementIsOneWay(t *testing.T) {
+	f := newQueueModelFixture(t)
+	operator := uuid.New()
+	retired, err := UpdateInstallationMaintenance(f.ctx, f.store, operator, 1, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(true)})
+	require.NoError(t, err)
+	require.True(t, retired.JobRunnersRetired)
+	require.False(t, retired.Enabled, "retiring leaves maintenance alone")
+	require.EqualValues(t, 2, retired.Revision)
+	var audited bool
+	var changedBy uuid.UUID
+	f.inTx(t, func(tx TxWithCommit) {
+		require.NoError(t, tx.QueryRowContext(f.ctx, `SELECT job_runners_retired,changed_by FROM installation_maintenance_events WHERE revision=2`).Scan(&audited, &changedBy))
+	})
+	require.True(t, audited)
+	require.Equal(t, operator, changedBy)
+
+	_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 2, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(false)})
+	require.ErrorIs(t, err, ErrJobRunnerRetirementIrreversible)
+	state, err := ReadInstallationMaintenance(f.ctx, f.store)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, state.Revision)
+	require.True(t, state.JobRunnersRetired)
+
+	maintenance, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 2, InstallationMaintenanceChange{Enabled: ref.Ref(true)})
+	require.NoError(t, err)
+	require.True(t, maintenance.Enabled)
+	require.True(t, maintenance.JobRunnersRetired, "a maintenance change keeps the retirement")
+}
+
+func TestJobRunnerRetirementMigrationRefusesToForget(t *testing.T) {
+	f := newQueueModelFixture(t)
+	_, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(true)})
+	require.NoError(t, err)
+	db := f.store.(*databaser).DB
+	source, err := fs.Sub(embedMigrations, "migrations")
+	require.NoError(t, err)
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, source, goose.WithDisableGlobalRegistry(true), goose.WithGoMigrations(goose.NewGoMigration(2, &goose.GoFunc{RunTx: hstandardoutbox.MigrateUp01}, &goose.GoFunc{RunTx: hstandardoutbox.MigrateDown01})))
+	require.NoError(t, err)
+	_, err = provider.DownTo(f.ctx, 57)
+	require.ErrorContains(t, err, "job Runner retirement cannot be undone")
+	state, err := ReadInstallationMaintenance(f.ctx, f.store)
+	require.NoError(t, err)
+	require.True(t, state.JobRunnersRetired)
+}
+
+func TestMaintenanceCountsJobRunnerDeployments(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	_, err := createCustodyDeployment(t, ctx, store, "native", custodyParams())
+	require.NoError(t, err)
+	job := custodyParams()
+	job.NativeTarget, job.RunnerId = nil, "job-runner"
+	_, err = createCustodyDeployment(t, ctx, store, "job", job)
+	require.NoError(t, err)
+	state, err := ReadInstallationMaintenance(ctx, store)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, state.Executing)
+	require.EqualValues(t, 1, state.JobRunnerDeployments)
 }
