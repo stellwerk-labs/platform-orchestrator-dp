@@ -343,19 +343,28 @@ type compiledDeployment struct {
 }
 
 // assignEnvironmentRunner asks Core to choose the Runner of an Environment
-// that has none. Core's refusal keeps its code, such as job_runner_retired.
-func assignEnvironmentRunner(ctx context.Context, cp platformorchestratorcp.ClientWithResponsesInterface, org, project, env string) (string, error) {
+// that has none and answers the Environment as Core then has it: choosing a
+// native agent adopts the Environment, which makes it Native-first. Core's
+// refusal keeps its code, such as job_runner_retired.
+func assignEnvironmentRunner(ctx context.Context, cp platformorchestratorcp.ClientWithResponsesInterface, org, project, env string) (*platformorchestratorcp.Environment, error) {
 	r, err := cp.UpdateRunnerInAnEnvironmentWithResponse(ctx, org, project, env, &platformorchestratorcp.UpdateRunnerInAnEnvironmentParams{})
 	if err != nil {
-		return "", errors.Wrap(err, "failed to update runner in environment")
+		return nil, errors.Wrap(err, "failed to update runner in environment")
 	}
 	switch {
 	case r.StatusCode() == http.StatusConflict && r.JSON409 != nil:
-		return "", model.NewErrCodedConflict(r.JSON409.Error, r.JSON409.Message)
+		return nil, model.NewErrCodedConflict(r.JSON409.Error, r.JSON409.Message)
 	case r.StatusCode() != http.StatusOK || r.JSON200 == nil:
-		return "", errors.Errorf("unexpected status code when updating runner in environment: %s: %s", r.Status(), string(r.Body))
+		return nil, errors.Errorf("unexpected status code when updating runner in environment: %s: %s", r.Status(), string(r.Body))
 	}
-	return r.JSON200.RunnerId, nil
+	assigned, err := cp.GetEnvironmentWithResponse(ctx, org, project, env)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to get environment")
+	}
+	if assigned.StatusCode() != http.StatusOK || assigned.JSON200 == nil || assigned.JSON200.RunnerId == nil {
+		return nil, errors.Errorf("unexpected Environment after Core chose its Runner: %s", assigned.Status())
+	}
+	return assigned.JSON200, nil
 }
 
 func compileDeployment(
@@ -374,11 +383,11 @@ func compileDeployment(
 		return compiledDeployment{}, model.NewErrConflict("environment has no assigned runner for planning")
 	}
 	if env.RunnerId == nil {
-		runner, err := assignEnvironmentRunner(ctx, cp, orgId, projectId, envId)
+		assigned, err := assignEnvironmentRunner(ctx, cp, orgId, projectId, envId)
 		if err != nil {
 			return compiledDeployment{}, err
 		}
-		env.RunnerId = &runner
+		env = *assigned
 	}
 
 	var lastDeploymentId uuid.UUID

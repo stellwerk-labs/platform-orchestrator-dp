@@ -249,6 +249,45 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 	})
 }
 
+// An Environment created while no rule selected a Runner has none. Once the
+// rules select a native agent, its first Deployment adopts the agent and runs
+// through it.
+func TestRunnerlessEnvironmentAdoptsItsNativeAgent(t *testing.T) {
+	control := MustControlPlaneClient(t)
+	org := MustCreateOrgId(t, MustInternalControlPlaneClient(t))
+	project := MustCreateProject(t, control, org, "adoption")
+	envType := MustCreateEnvType(t, control, org, "development")
+	environment := MustCreateEnv(t, control, org, envType.Id, project.Id, "adoption")
+	require.Nil(t, environment.RunnerId, "no rule selected a Runner when the Environment was created")
+
+	agent := newNativeAgent(t, org, "native-runner")
+	registration := agent.registration(t)
+	var configuration cp.RunnerConfiguration
+	require.NoError(t, configuration.FromNativeAgentRunnerConfiguration(registration))
+	runner := registerRunner(t, control, configuration, org, "native-runner")
+	selectRunner(t, control, org, project.Id, envType.Id, runner.Id)
+	agent.start(t, *runner.Uuid, registration.NativeExecution.ToolsDigest)
+	resourceType := MustCreateResourceType(t, control, org, "marker")
+	MustCreateModuleAndRule(t, control, org, cp.ModuleCreateBody{
+		Id: "marker", ResourceType: resourceType.Id, ModuleSource: "inline", ModuleSourceCode: ref.Ref(nativeMarkerModule),
+	})
+	actor := mustPinScopePrincipal(t, org, pinScopeGrant{Scope: "env:" + environment.Uuid.String(), Permissions: []string{"deployment_write", "deployment_read"}})
+	data := MustDataPlaneClientWithUserId(t, actor.String())
+
+	outputs := MustRunDeploymentAndGetOutputs(t, data, org, project.Id, environment.Id, dp.DeploymentManifest{
+		Workloads: map[string]dp.DeploymentManifestWorkload{"application": {
+			Resources: map[string]dp.DeploymentManifestResource{"marker": {Type: resourceType.Id}},
+			Outputs:   map[string]string{"VALUE": "${resources.marker.outputs.value}"},
+		}},
+	})
+	require.Equal(t, map[string]any{"application": map[string]any{"VALUE": "applied"}}, outputs, "the first Deployment runs through the agent")
+	adopted, err := control.GetEnvironmentWithResponse(t.Context(), org, project.Id, environment.Id)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, adopted.StatusCode(), string(adopted.Body))
+	require.Equal(t, &runner.Id, adopted.JSON200.RunnerId)
+	require.True(t, ref.DerefOr(adopted.JSON200.NativeFirstEligible, false), "the adopted Environment is native")
+}
+
 // deploymentOutputs decrypts a finished Deployment's outputs.
 func deploymentOutputs(t *testing.T, data dp.ClientWithResponsesInterface, org string, deployment uuid.UUID, identity *age.X25519Identity) map[string]any {
 	t.Helper()
