@@ -166,6 +166,24 @@ func (c *handoffCore) set(update func(*handoffCore)) {
 	update(c)
 }
 
+// holdNextCommit stops Core's next commit until release. The returned wait
+// blocks until that commit has reached Core.
+func (c *handoffCore) holdNextCommit(t *testing.T) (wait, release func()) {
+	hold := &handoffHold{reached: make(chan struct{}), release: make(chan struct{})}
+	var once sync.Once
+	release = func() { once.Do(func() { close(hold.release) }) }
+	t.Cleanup(release)
+	c.set(func(c *handoffCore) { c.hold = hold })
+	return func() {
+		t.Helper()
+		select {
+		case <-hold.reached:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the hand-over never reached Core")
+		}
+	}, release
+}
+
 func (c *handoffCore) committedEpoch(id uuid.UUID) *int64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -305,18 +323,10 @@ func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T
 
 func TestHandOverEnvironmentRunnerRunsOneAttemptAtATime(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
-	hold := &handoffHold{reached: make(chan struct{}), release: make(chan struct{})}
-	var once sync.Once
-	release := func() { once.Do(func() { close(hold.release) }) }
-	t.Cleanup(release)
-	core.set(func(c *handoffCore) { c.hold = hold })
+	wait, release := core.holdNextCommit(t)
 	first := make(chan *httptest.ResponseRecorder, 1)
 	go func() { first <- f.handOver(handoffBody(nil), f.actor) }()
-	select {
-	case <-hold.reached:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the first attempt never reached Core")
-	}
+	wait()
 	// The first attempt waits on Core with its prepared record; a repetition
 	// meanwhile could otherwise discard that record on a refusal of its own.
 	second := f.handOver(handoffBody(map[string]any{"reason": "another operator"}), uuid.New())
