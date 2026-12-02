@@ -86,6 +86,42 @@ func TestRetiredJobRunnersRequireHandOver(t *testing.T) {
 	require.Equal(t, &dp.PipelineResourceChanges{}, pipeline.JSON200.Progress.ApplyChanges, "the agent continues from the job's state")
 }
 
+// Deleting an Environment that was never handed over fails once job Runners
+// are retired; after the hand-over the agent destroys it.
+func TestRetiredJobRunnerEnvironmentIsHandedOverBeforeDestroy(t *testing.T) {
+	f := newRetiredJobEnvironment(t, "destroyed")
+	deleteEnvironment := func() {
+		t.Helper()
+		deleted, err := f.control.DeleteEnvironmentWithResponse(t.Context(), f.org, f.project, f.environment.Id, &cp.DeleteEnvironmentParams{})
+		require.NoError(t, err)
+		require.Equal(t, http.StatusAccepted, deleted.StatusCode(), string(deleted.Body))
+	}
+	deleteEnvironment()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		current, err := f.control.GetEnvironmentWithResponse(t.Context(), f.org, f.project, f.environment.Id)
+		if assert.NoError(c, err) && assert.Equal(c, http.StatusOK, current.StatusCode(), string(current.Body)) {
+			assert.Equal(c, cp.EnvironmentStatusDeleteFailed, current.JSON200.Status)
+			assert.Contains(c, ref.DerefOr(current.JSON200.StatusMessage, ""), "/hand-over-runner")
+		}
+	}, time.Minute, time.Second)
+
+	f.handOver(t)
+	// The deletion removes the destroy Deployment with the Environment. Its
+	// result on the wire shows that it ran: after the hand-over only the agent
+	// can deliver one in this organization.
+	results, err := MustNATSConn(t).SubscribeSync("po.v1.orgs." + f.org + ".runners.*.events.deployment-result")
+	require.NoError(t, err)
+	deleteEnvironment()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		current, err := f.control.GetEnvironmentWithResponse(t.Context(), f.org, f.project, f.environment.Id)
+		if assert.NoError(c, err) {
+			assert.Equal(c, http.StatusNotFound, current.StatusCode(), string(current.Body))
+		}
+	}, 2*time.Minute, 2*time.Second)
+	_, err = results.NextMsg(5 * time.Second)
+	require.NoError(t, err, "the agent delivered no destroy result")
+}
+
 // retiredJobEnvironment is an Environment a job Runner deployed for real, with
 // a native agent registered but not selected, after job Runners were retired.
 type retiredJobEnvironment struct {

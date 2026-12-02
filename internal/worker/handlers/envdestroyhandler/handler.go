@@ -193,9 +193,11 @@ func (h *EnvDestroyHandler) handleInner(ctx context.Context, logger *zap.Logger,
 
 	logger.Info("launching destroy deployment")
 	// TODO: implement encrypted logs logic also on destroy
+	// Redeliveries of one destroy share its admission identity. A hand-over after
+	// a refused destroy changes the Runner, and the retry is another request.
 	attempt := h.admissions.NewAttempt(
 		orgId, ref.DerefOr(env.ProjectUuid, uuid.Nil), env.Uuid, userid.InternalSystemUuid, model.DeploymentModeDestroy,
-		dep.Id.String(),
+		dep.Id.String()+"/"+ref.DerefOr(env.RunnerId, ""),
 	)
 	newDep, messages, _, err := api.CreateDeploymentWithOptions(
 		ctx, logger, userid.InternalSystemUuid, orgId, projectId, envId, env, model.DeploymentModeDestroy, opt.Empty[uuid.UUID](),
