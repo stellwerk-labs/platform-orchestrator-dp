@@ -34,9 +34,29 @@ Under the Environment lock, the Data Plane requires:
 
 Core then requires, among others, that the Runner rules select exactly the
 target and that both Runners have the same state configuration digest (see the
-Control Plane's `environment-custody-handoff.md`). The digest covers a
-Kubernetes namespace, not the cluster: the agent must use the cluster that holds
-the state, or it finds none.
+Control Plane's `environment-custody-handoff.md`).
+
+## Check the state before handing over
+
+Nothing notices empty state on the first Native Deployment. Core accepts it
+without a predecessor, and an agent that finds no state creates every resource
+again and leaves the existing ones and their state behind. Two ways lead there,
+and neither check above catches them:
+
+- The agent reaches other storage than the job Runner did. The state
+  configuration digest covers the Kubernetes namespace, or the bucket and path
+  prefix, not the cluster, account or credentials the agent uses.
+- The job Runner's state configuration was edited after its last Deployment.
+  Core compares the configurations as they are now, not the one that
+  Deployment wrote with.
+
+Before handing over, confirm with the agent's own access that the
+Environment's state is there and current: in Kubernetes the secret
+`tfstate-default-<environment uuid>` in the configured namespace, in S3
+`<path prefix>/<environment uuid>.tfstate`, in GCS
+`<path prefix>/<environment uuid>/default.tfstate`, in Azure
+`<path prefix>/<environment uuid>/terraform.tfstate`. Its resources must be
+those of the job Runner's last successful Deployment.
 
 ## Answers
 
@@ -157,6 +177,10 @@ deploy, rollback and destroy Deployment. If one has none, put its ID into
 - Attested writers no longer need stop proof. Others still do.
 - The Native admission watermark ignores admissions up to Core's hand-over
   epoch, so the first Native admission has no predecessor.
+- The Environment is bound to the target registration's UUID and state
+  configuration for good. Registering the agent again, which issues a new UUID,
+  or changing its state configuration leaves the Environment undeployable, and
+  there is no supported way out: a second hand-over is refused.
 
 Schema 57's down migration refuses while any hand-over exists. The path needs a
 public route to the Data Plane (`score.yaml`), next to its other routes.
