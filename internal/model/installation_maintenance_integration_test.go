@@ -180,6 +180,33 @@ func TestMaintenanceCountsJobRunnerDeployments(t *testing.T) {
 	require.EqualValues(t, 2, state.JobRunnerDeployments)
 }
 
+func TestMaintenanceDoesNotCountJobRunnerDeploymentsAttestedInACommittedHandoff(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	params := custodyParams()
+	job := params
+	job.NativeTarget, job.RunnerId = nil, "job-runner"
+	failed, err := createCustodyDeployment(t, ctx, store, "attested", job)
+	require.NoError(t, err)
+	_, err = store.(*databaser).ExecContext(ctx, `INSERT INTO runner_job_reservations(deployment_id,org_id,runner_id) SELECT d.id,e.org_id,d.runner_id FROM deployments d JOIN deployment_environments e ON e.id=d.de_id WHERE d.id=$1`, failed.Id)
+	require.NoError(t, err)
+	_, err = store.(*databaser).ExecContext(ctx, `UPDATE deployments SET status='failed' WHERE id=$1`, failed.Id)
+	require.NoError(t, err)
+	count := func() int64 {
+		t.Helper()
+		state, err := ReadInstallationMaintenance(ctx, store)
+		require.NoError(t, err)
+		return state.JobRunnerDeployments
+	}
+	h := custodyHandoff(params, failed.Id, failed.Id)
+	recordHandoff(t, ctx, store, h)
+	require.EqualValues(t, 1, count(), "a prepared hand-over attests nothing yet")
+	_, err = commitHandoff(t, ctx, store, h, 1)
+	require.NoError(t, err)
+	require.Zero(t, count(), "the committed hand-over attests that the job Runner stopped")
+}
+
 func TestRetiredJobRunnersRejectEveryNewDeploymentMode(t *testing.T) {
 	f := newQueueModelFixture(t)
 	item, _, err := f.enqueue(t, nil)
