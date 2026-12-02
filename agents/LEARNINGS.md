@@ -213,3 +213,11 @@ Another agent of the same session replaced a generic `mutate.sh` in the scratchp
 ## 2026-12-02: Settings and platform permissions in the end-to-end stack
 
 The stack's public router publishes no `/platform-settings/*` route; call the Data Plane through `INTERNAL_DP_URL`. IAM grants `platform_settings_*` only to configured holders that exist as users, so a fixed UUID in `score.iam.yaml` alone answers 403. Environment deletion removes its Deployments, so assert who destroyed it by the result on NATS (`po.v1.orgs.<org>.runners.*.events.deployment-result`); the subject's Runner segment is not the Runner ID. Recreating the Data Plane on a running stack needs `bootstrap-admission.py --native-agent` again (it carries the override) and a CoreDNS restart. `t.Context()` is already canceled in `t.Cleanup`; use `context.Background()` there.
+
+## 2026-12-02: Admission receipt reads take the admission lock
+
+`model.GetDeploymentAdmissionReceipt` takes a transaction-scoped advisory lock on the admission. Read it in the caller's long transaction and the attempt's own prepare, which runs in a separate transaction, waits on that lock until the context ends. Read it in a short transaction of its own, as `resolveNativeAdmissionWatermark` does.
+
+## 2026-12-02: Prove a lock test with an uncommitted write
+
+A test that only shows a settings write waiting for an earlier acceptance passes even when the flag is read outside the locking query, because the lock is still taken. The read semantics show only when the acceptance starts while the write is uncommitted: a plain read sees the old value, the locking read waits and sees the new one.
