@@ -134,10 +134,13 @@ paths:
         hand-over as prepared, which refuses every new Deployment of the Environment, and asks Core to commit it.
         Core rechecks the actor and its own preconditions, among them that the Runner rules select exactly the target.
         On commit the Environment deploys only through the target and never again through a job Runner. A refusal
-        lists every Data Plane blocker and Core's first failed precondition. When the outcome is unknown the
-        Environment stays fenced (503 handoff_outcome_unknown); repeating the hand-over to the same Runner, by any
-        user allowed to make it, sends the stored request to Core again and learns its answer. With dry_run every check runs on both sides and nothing is
-        written. An Environment has at most one hand-over and none back.
+        lists every Data Plane blocker but only Core's first failed precondition, so clearing one can reveal the next
+        and several dry runs may be needed. When the outcome is unknown the Environment stays fenced (503
+        handoff_outcome_unknown); repeating the hand-over to the same Runner, by any user allowed to make it, sends the
+        stored request to Core again and learns its answer. A repetition of a recorded hand-over, a dry run too, uses
+        the stored request: its own reason and actor are ignored, and the answer shows the original ones. With
+        dry_run every check runs on both sides and nothing is written. An Environment has at most one hand-over and
+        none back.
       security: [{userIdHeader: []}]
       parameters:
         - $ref: '#/components/parameters/orgIdPathParam'
@@ -2088,7 +2091,13 @@ components:
           description: The Native Runner that takes over the Environment's state. The Runner rules must select it.
           type: string
           minLength: 1
-        reason: {type: string, minLength: 1, maxLength: 1000}
+        reason:
+          description: >-
+            Recorded with the hand-over. Repeating a recorded hand-over ignores this request's reason and answers the
+            original one.
+          type: string
+          minLength: 1
+          maxLength: 1000
         attest_legacy_writers_stopped:
           description: >-
             Attest that every earlier state-writing Deployment without Runner stop proof has stopped. Accepted only for

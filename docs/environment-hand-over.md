@@ -90,6 +90,8 @@ those of the job Runner's last successful Deployment.
   `environment_busy` also answers while another hand-over request for the
   Environment is running, and Core's `plugin_actor_forbidden` means Core refused
   the actor who prepared the hand-over; its prepared record is then removed.
+  Core stops at its first failed precondition, so clearing one can reveal the
+  next: expect several dry runs before a clean one.
 - `403`: the caller lacks `runner_write`, or attests without
   `deployment.outcome.acknowledge`.
 - `503` `deployment_admission_unavailable`: Core could not be asked and
@@ -118,11 +120,13 @@ record stays prepared, the Environment fenced, and the answer is
 the same Runner, by any user allowed to make it, sends the stored request to
 Core unchanged, without resolving the Runners again: Core replays its record
 or decides now, and the Data Plane follows. The record keeps the original actor
-and reason. If Core refuses that actor because they lost `runner_write` since
+and reason: a repetition with another reason or by another user, a dry run
+too, uses the stored request, and its answer shows the original reason and
+actor. If Core refuses that actor because they lost `runner_write` since
 (`plugin_actor_forbidden`), the prepared record is removed as on any other
 refusal, and anyone with `runner_write` can start a new hand-over. The
-hand-over's ID
-derives from the organization, the Environment and the target Runner.
+hand-over's ID derives from the organization, the Environment and the target
+Runner.
 
 One attempt per Environment runs at a time, from preparing to Core's answer:
 a hand-over request that arrives meanwhile is refused with `environment_busy`

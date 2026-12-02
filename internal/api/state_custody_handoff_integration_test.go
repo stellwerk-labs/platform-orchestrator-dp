@@ -290,6 +290,7 @@ func TestHandOverEnvironmentRunnerCommitsOnceAndReplays(t *testing.T) {
 	other := decodeHandoff(t, f.handOver(handoffBody(map[string]any{"reason": "another operator"}), uuid.New()), http.StatusOK)
 	require.True(t, other.Replayed)
 	require.Equal(t, f.actor, other.ActorId, "the record keeps the actor who handed over")
+	require.Equal(t, handoff.Reason, other.Reason, "and the reason")
 	different := f.handOver(handoffBody(map[string]any{"runner_id": "missing"}), f.actor)
 	require.Equal(t, []string{model.CodeHandoffDifferent}, decodeHandoffRefusal(t, different))
 	require.Contains(t, different.Body.String(), "Runner 'native_pool'", "the refusal names the Runner of the existing hand-over")
@@ -328,6 +329,7 @@ func TestHandOverEnvironmentRunnerConvergesAfterAnUnknownCoreAnswer(t *testing.T
 	require.Equal(t, model.StateCustodyHandoffCommitted, f.handoffState())
 	require.Equal(t, core.committedEpoch(handoff.HandoffId), handoff.CoreEpoch, "the retry commits Core's replayed epoch")
 	require.Equal(t, f.actor, handoff.ActorId)
+	require.Equal(t, "move to the Native Runner", handoff.Reason, "the retry's own reason is ignored")
 }
 
 func TestHandOverEnvironmentRunnerRunsOneAttemptAtATime(t *testing.T) {
