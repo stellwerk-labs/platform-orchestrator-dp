@@ -61,15 +61,35 @@ func TestRetiredJobRunnersRequireHandOver(t *testing.T) {
 	require.Contains(t, refused.JSON409.Message, "octl environments hand-over-runner "+f.project+" "+f.environment.Id)
 
 	// Core polls the switch from /internal/installation-maintenance, also with
-	// its plugin host off, and then refuses to register job Runners.
+	// its plugin host off, and then refuses to register job Runners. A
+	// registration Core accepted before it caught up is removed again.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		created, err := f.control.CreateRunnerWithResponse(t.Context(), f.org, jobRunnerRegistration(t))
-		if assert.NoError(c, err) {
-			assert.Equal(c, http.StatusConflict, created.StatusCode(), string(created.Body))
-			assert.Contains(c, string(created.Body), "job_runner_retired")
+		registration := jobRunnerRegistration(t)
+		created, err := f.control.CreateRunnerWithResponse(t.Context(), f.org, registration)
+		if !assert.NoError(c, err) {
+			return
 		}
+		if created.StatusCode() == http.StatusCreated {
+			deleted, err := f.control.DeleteRunnerWithResponse(t.Context(), f.org, registration.Id)
+			assert.NoError(c, err)
+			assert.Equal(c, http.StatusNoContent, deleted.StatusCode())
+		}
+		assert.Equal(c, http.StatusConflict, created.StatusCode(), string(created.Body))
+		assert.Contains(c, string(created.Body), "job_runner_retired")
 	}, 30*time.Second, time.Second)
 	require.Contains(t, retireJobRunners(t, false, http.StatusConflict), "job_runner_retirement_irreversible")
+
+	// An Environment without a Runner asks Core to choose one, and Core refuses
+	// the job Runner its rules select; the Data Plane keeps Core's code.
+	runnerless := MustCreateEnv(t, f.control, f.org, f.envType, f.project, "runnerless")
+	require.Nil(t, runnerless.RunnerId)
+	deployer := mustPinScopePrincipal(t, f.org, pinScopeGrant{Scope: "env:" + runnerless.Uuid.String(), Permissions: []string{"deployment_write", "deployment_read"}})
+	refused, err = MustDataPlaneClientWithUserId(t, deployer.String()).CreateDeploymentWithResponse(t.Context(), f.org, &dp.CreateDeploymentParams{}, dp.CreateDeploymentJSONRequestBody{
+		ProjectId: f.project, EnvId: runnerless.Id, Mode: dp.DeploymentCreateBodyModeDeploy, Manifest: &f.manifest,
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusConflict, refused.StatusCode(), string(refused.Body))
+	require.Equal(t, "job_runner_retired", refused.JSON409.Error)
 
 	f.handOver(t)
 	outputs := MustRunDeploymentAndGetOutputs(t, f.data, f.org, f.project, f.environment.Id, f.manifest)
@@ -239,6 +259,8 @@ func retireJobRunners(t *testing.T, retired bool, status int) string {
 // unretireJobRunnersAfter clears the one-way switch when t ends, which only a
 // test may do: the shared stack's later tests still use job Runners. It waits
 // until Core mirrors the cleared switch, which a job Runner registration shows.
+// The switch is installation-wide, so this is safe only because the retirement
+// tests run one after another, never with t.Parallel.
 func unretireJobRunnersAfter(t *testing.T, control cp.ClientWithResponsesInterface, org string) {
 	t.Cleanup(func() {
 		ctx := context.Background()
