@@ -80,6 +80,18 @@ same `DATABASE_PORT` override; no CP or Runner rebuild is needed.
   no resource change and the same outputs, and the job Runner cannot take the
   Environment back. The job runs on the runner cluster, so the stack needs the
   cluster network `make test` connects.
+- `TestRunnerlessEnvironmentAdoptsItsNativeAgent` (also `make
+  test-native-agent`) creates an Environment while no rule selects a Runner,
+  then points the rules at a native agent: the first Deployment adopts the agent
+  and runs through it.
+- `TestRetiredJobRunnersRequireHandOver` and
+  `TestRetiredJobRunnerEnvironmentIsHandedOverBeforeDestroy` (also `make
+  test-native-agent`) retire job Runners through the deployment settings as the
+  platform operator configured in `score.iam.yaml`. A job Environment is then
+  refused, Core refuses a job Runner registration, the switch cannot be undone,
+  and the hand-over moves the Environment to the agent, which deploys it or,
+  after a refused deletion, destroys it. Each test clears the one-way switch by
+  SQL when it ends, so the tests after it keep their job Runners.
 
 The static-provider destroy fixture retains an older Deployment row briefly
 using a database row lock while inspecting the real CP-triggered destroy. This

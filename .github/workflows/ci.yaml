@@ -605,7 +605,7 @@ jobs:
         env:
           TEST_TIMEOUT: 5m
 
-      - name: Test a native agent on the pipeline path, alone and after an Environment hand-over
+      - name: Test a native agent on the pipeline path, by adoption, after a hand-over and after job Runner retirement
         run: make -C integration-tests test-native-agent
         env:
           TEST_TIMEOUT: 5m
