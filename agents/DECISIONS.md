@@ -228,3 +228,11 @@ The Data Plane suite builds the Data Plane from source, already has real Core ad
 - The octl hint names `--reason <text>`, which octl requires.
 - The lock test has two scenarios; the second (an acceptance during an uncommitted retiring write) is the one that fails when the flag is read outside the `FOR SHARE` query.
 - The final run uses the RC integration branch of the Control Plane (`d5ef87c`) and an SDK copy from its `shared/` in `local-cp-shared-rc3`; the Data Plane needed no change to build against it.
+
+## 2026-12-02: Second retirement fix round
+
+- F1: `job_runner_deployments` leaves out job Deployments that a committed hand-over attested (`attested_deployment_ids`); a prepared hand-over attests nothing yet. The reservation stays and no acknowledgement is written, so deleting the Environment still needs `acknowledge-outcome` ("retains Runner ownership"). That is safe for the count: attesting needs the same permission and the same closed dispatch window as acknowledging.
+- What still counts, and how to clear it, is documented with a database query: no API lists the counted Deployments. An Environment whose deletion waits on a reservation is not deleted, because deletion refuses live Runner ownership, so "deleted Environments" cannot hold counted Deployments.
+- F3 narrow: the sealed-generation lookup reads without the admission lock (absent is terminal, receipts are never deleted) and therefore in the handler's transaction. Turning `delete_failed` into a retry is left for later; F2, F3, F4 and F6 are known limits in the release note.
+- F7: the UUID is compared before the missing Runner, so a recreated Environment answers 409.
+- F8: the rollback statement names v4.0.0, where the schema guard arrived.
