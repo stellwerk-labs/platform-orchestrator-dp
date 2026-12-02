@@ -17,4 +17,6 @@ Deployments created before the switch finish; `job_runner_deployments` counts
 them. The hand-over keeps working. See `docs/environment-hand-over.md`.
 
 Migration 58 adds the switch. Its down migration refuses while job Runners are
-retired, and the switch itself cannot be cleared.
+retired, and the switch itself cannot be cleared. The internal
+`GET /internal/installation-maintenance`, which the Control Plane polls every
+two seconds, carries `job_runners_retired` next to the existing fields.

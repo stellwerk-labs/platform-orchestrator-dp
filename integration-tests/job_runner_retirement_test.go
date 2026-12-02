@@ -60,7 +60,8 @@ func TestRetiredJobRunnersRequireHandOver(t *testing.T) {
 	require.Contains(t, refused.JSON409.Message, "/hand-over-runner")
 	require.Contains(t, refused.JSON409.Message, "octl environments hand-over-runner "+f.project+" "+f.environment.Id)
 
-	// Core mirrors the switch without the plugin host and refuses job Runners.
+	// Core polls the switch from /internal/installation-maintenance, also with
+	// its plugin host off, and then refuses to register job Runners.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		created, err := f.control.CreateRunnerWithResponse(t.Context(), f.org, jobRunnerRegistration(t))
 		if assert.NoError(c, err) {

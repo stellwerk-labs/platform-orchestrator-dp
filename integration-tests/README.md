@@ -91,7 +91,10 @@ same `DATABASE_PORT` override; no CP or Runner rebuild is needed.
   refused, Core refuses a job Runner registration, the switch cannot be undone,
   and the hand-over moves the Environment to the agent, which deploys it or,
   after a refused deletion, destroys it. Each test clears the one-way switch by
-  SQL when it ends, so the tests after it keep their job Runners.
+  SQL when it ends, so the tests after it keep their job Runners. A run killed
+  before its cleanup leaves the stack retired; clear it in the Data Plane's
+  database with `UPDATE installation_maintenance SET job_runners_retired=false,
+  revision=revision+1;`.
 
 The static-provider destroy fixture retains an older Deployment row briefly
 using a database row lock while inspecting the real CP-triggered destroy. This
