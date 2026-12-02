@@ -123,12 +123,35 @@ func TestStateCustodyHandoffDiscardsOnlyThePreparedRecord(t *testing.T) {
 	discardHandoff(t, ctx, store, other)
 	require.NotNil(t, readHandoff(t, ctx, store, h), "discarding another hand-over leaves this one")
 	_, err = commitHandoff(t, ctx, store, other, 7)
-	require.ErrorContains(t, err, "no such prepared hand-over")
+	require.ErrorContains(t, err, "no prepared hand-over that matches")
 
 	discardHandoff(t, ctx, store, h)
 	require.Nil(t, readHandoff(t, ctx, store, h))
 	_, err = commitHandoff(t, ctx, store, h, 7)
-	require.ErrorContains(t, err, "no such prepared hand-over", "a discarded hand-over is never recorded again")
+	require.ErrorContains(t, err, "no prepared hand-over that matches", "a discarded hand-over is never recorded again")
+}
+
+func TestStateCustodyHandoffCommitsOnlyTheRequestCoreCommitted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	h := testStateCustodyHandoff(uuid.New())
+	prepared, err := prepareHandoff(t, ctx, store, h)
+	require.NoError(t, err)
+	for name, change := range map[string]func(*StateCustodyHandoff){
+		"actor":       func(c *StateCustodyHandoff) { c.ActorID = uuid.New() },
+		"reason":      func(c *StateCustodyHandoff) { c.Reason = "another reason" },
+		"from Runner": func(c *StateCustodyHandoff) { c.FromRunnerUUID = uuid.New() },
+		"target":      func(c *StateCustodyHandoff) { c.NativeTarget.StateConfigurationDigest = strings.Repeat("c", 64) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			committed := h
+			change(&committed)
+			_, err := commitHandoff(t, ctx, store, committed, 7)
+			require.ErrorContains(t, err, "no prepared hand-over that matches")
+			require.Equal(t, prepared, readHandoff(t, ctx, store, h), "the prepared record is unchanged")
+		})
+	}
 }
 
 func TestStateCustodyHandoffRefusesIncompleteRequests(t *testing.T) {

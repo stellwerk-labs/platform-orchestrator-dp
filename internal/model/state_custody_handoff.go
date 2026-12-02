@@ -58,6 +58,13 @@ type StateCustodyHandoff struct {
 const stateCustodyHandoffColumns = `environment_id,org_id,project_uuid,handoff_id,state,anchor_deployment_id,from_runner_id,from_runner_uuid,
  native_target,attested_deployment_ids,actor_id,reason,COALESCE(core_epoch,0),created_at`
 
+// sameRequest compares what h asks Core for with other: the hand-over, both
+// Runners, the actor and the reason.
+func (h StateCustodyHandoff) sameRequest(other StateCustodyHandoff) bool {
+	return h.HandoffID == other.HandoffID && h.ProjectUUID == other.ProjectUUID && h.FromRunnerID == other.FromRunnerID &&
+		h.FromRunnerUUID == other.FromRunnerUUID && h.NativeTarget == other.NativeTarget && h.ActorID == other.ActorID && h.Reason == other.Reason
+}
+
 func validateStateCustodyHandoff(h StateCustodyHandoff) error {
 	if h.OrgID == "" || h.EnvironmentID == uuid.Nil || h.ProjectUUID == uuid.Nil || h.HandoffID == uuid.Nil ||
 		h.FromRunnerID == "" || h.FromRunnerUUID == uuid.Nil || h.ActorID == uuid.Nil ||
@@ -223,8 +230,8 @@ func CommitStateCustodyHandoff(ctx context.Context, tx Tx, h StateCustodyHandoff
 		return nil, err
 	}
 	switch {
-	case stored == nil || stored.HandoffID != h.HandoffID:
-		return nil, NewErrConflict("the Environment has no such prepared hand-over")
+	case stored == nil || !stored.sameRequest(h):
+		return nil, NewErrConflict("the Environment has no prepared hand-over that matches Core's commit")
 	case stored.State == StateCustodyHandoffCommitted && stored.CoreEpoch == coreEpoch:
 		return stored, nil
 	case stored.State == StateCustodyHandoffCommitted:
