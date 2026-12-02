@@ -287,7 +287,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Job Runner Deployments that may still run: executing, or failed while their Runner job is still reserved, as a watchdog failure leaves them. Uninstall job Runner workloads only at 0."
+            "description": "Job Runner Deployments that may still run: executing, or failed while their Runner job is still reserved, as a watchdog failure leaves them, unless a committed hand-over attested that their Runner stopped. Uninstall job Runner workloads only at 0. A failed one that still counts, for example on an Environment that was never handed over or a job Runner observation, is cleared with acknowledge-outcome once its Runner has stopped. No endpoint lists the counted Deployments."
           },
           "queued_deployments": {
             "type": "integer",

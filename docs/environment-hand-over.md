@@ -245,9 +245,29 @@ From then on, every Runner type except `native-agent` is retired:
 - A Drift observation on a job Runner is answered `unsupported`.
 - Deployments created before the switch finish and their results count.
   `job_runner_deployments` on the same resource shows how many may still run:
-  executing ones, and failed ones whose Runner job is still reserved because a
-  watchdog failure is no proof that the Runner stopped. Wait until it is 0
-  before you uninstall job Runner workloads.
+  executing job Runner Deployments, and failed ones whose Runner job is still
+  reserved because a watchdog failure is no proof that the Runner stopped. A
+  Deployment attested in a committed hand-over no longer counts. Wait until it
+  is 0 before you uninstall job Runner workloads.
+- What can keep the count above 0: failed job Runner Deployments on
+  Environments that were never handed over, including Environments whose
+  deletion waits on them; failed job Runner observations, which a hand-over
+  cannot attest; and old attempts that migration 38 kept as possibly live. Once
+  such a Runner job has stopped and its dispatch window has closed, acknowledge
+  its outcome with `POST
+  /internal/orgs/{orgId}/deployments/{deploymentId}/actions/acknowledge-outcome`
+  (see `runner-dispatch-recovery.md`); that releases its reservation. No API
+  lists the counted Deployments; this read-only query in the Data Plane's
+  database does:
+
+  ```sql
+  SELECT e.org_id, e.project_id, e.env_id, d.id, d.mode, d.status
+  FROM deployments d JOIN deployment_environments e ON e.id = d.de_id
+  WHERE d.native_target IS NULL AND (d.status = 'executing' OR EXISTS (
+    SELECT 1 FROM runner_job_reservations r WHERE r.deployment_id = d.id AND r.released_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM state_custody_handoffs h WHERE h.environment_id = d.de_id
+        AND h.state = 'committed' AND h.attested_deployment_ids @> jsonb_build_array(d.id::text))));
+  ```
 - The hand-over keeps working, so an Environment you missed can still be
   handed over afterwards.
 
