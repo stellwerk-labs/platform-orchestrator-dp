@@ -32,16 +32,28 @@ func handoffTx[T any](t *testing.T, ctx context.Context, store Databaser, do fun
 	return value, err
 }
 
+// prepareHandoff hands over an Environment without Deployments, where every
+// precondition holds.
 func prepareHandoff(t *testing.T, ctx context.Context, store Databaser, h StateCustodyHandoff) (*StateCustodyHandoff, error) {
 	t.Helper()
-	return handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) { return PrepareStateCustodyHandoff(ctx, tx, h) })
+	return handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) {
+		prepared, blockers, err := HandOverStateCustody(ctx, tx, "project", "empty", h, false, false)
+		require.Empty(t, blockers)
+		return prepared, err
+	})
+}
+
+// recordHandoff stores h as a prepared hand-over exactly as given.
+func recordHandoff(t *testing.T, ctx context.Context, store Databaser, h StateCustodyHandoff) {
+	t.Helper()
+	h.State = StateCustodyHandoffPrepared
+	_, err := handoffTx(t, ctx, store, func(tx Tx) (struct{}, error) { return struct{}{}, insertStateCustodyHandoff(ctx, tx, &h) })
+	require.NoError(t, err)
 }
 
 func commitHandoff(t *testing.T, ctx context.Context, store Databaser, h StateCustodyHandoff, epoch int64) (*StateCustodyHandoff, error) {
 	t.Helper()
-	return handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) {
-		return CommitStateCustodyHandoff(ctx, tx, h.OrgID, h.EnvironmentID, h.HandoffID, epoch)
-	})
+	return handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) { return CommitStateCustodyHandoff(ctx, tx, h, epoch) })
 }
 
 func readHandoff(t *testing.T, ctx context.Context, store Databaser, h StateCustodyHandoff) *StateCustodyHandoff {
@@ -72,11 +84,13 @@ func TestStateCustodyHandoffIsPreparedThenCommittedOnce(t *testing.T) {
 	require.Equal(t, []uuid.UUID{}, prepared.AttestedDeploymentIDs)
 	require.Equal(t, prepared, readHandoff(t, ctx, store, h))
 
-	repeated, err := prepareHandoff(t, ctx, store, h)
+	repeated := h
+	repeated.ActorID, repeated.Reason = uuid.New(), "another operator repeats it"
+	again, err := prepareHandoff(t, ctx, store, repeated)
 	require.NoError(t, err)
-	require.Equal(t, prepared, repeated, "a repeated request returns the stored hand-over")
+	require.Equal(t, prepared, again, "the same hand-over returns the stored record")
 	other := h
-	other.Reason = "another reason"
+	other.HandoffID = uuid.New()
 	_, err = prepareHandoff(t, ctx, store, other)
 	conflict, ok := IsErrConflict(err)
 	require.True(t, ok, "%v", err)
@@ -86,9 +100,9 @@ func TestStateCustodyHandoffIsPreparedThenCommittedOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, StateCustodyHandoffCommitted, committed.State)
 	require.Equal(t, int64(7), committed.CoreEpoch)
-	again, err := commitHandoff(t, ctx, store, h, 7)
+	recommitted, err := commitHandoff(t, ctx, store, h, 7)
 	require.NoError(t, err)
-	require.Equal(t, committed, again, "Core's replayed commit converges")
+	require.Equal(t, committed, recommitted, "Core's replayed commit converges")
 	_, err = commitHandoff(t, ctx, store, h, 8)
 	require.ErrorContains(t, err, "another Core admission epoch")
 	discardHandoff(t, ctx, store, h)
@@ -98,7 +112,7 @@ func TestStateCustodyHandoffIsPreparedThenCommittedOnce(t *testing.T) {
 	require.Equal(t, committed, replayed)
 }
 
-func TestStateCustodyHandoffDiscardsOnlyThePreparedRequest(t *testing.T) {
+func TestStateCustodyHandoffDiscardsOnlyThePreparedRecordAndYieldsToCore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	store := dispatchTestStore(t, ctx)
@@ -110,12 +124,16 @@ func TestStateCustodyHandoffDiscardsOnlyThePreparedRequest(t *testing.T) {
 	discardHandoff(t, ctx, store, other)
 	require.NotNil(t, readHandoff(t, ctx, store, h), "discarding another hand-over leaves this one")
 	_, err = commitHandoff(t, ctx, store, other, 7)
-	require.ErrorContains(t, err, "no such prepared hand-over")
+	require.ErrorContains(t, err, "another hand-over")
 
 	discardHandoff(t, ctx, store, h)
 	require.Nil(t, readHandoff(t, ctx, store, h))
-	_, err = prepareHandoff(t, ctx, store, other)
-	require.NoError(t, err, "a refused hand-over leaves the Environment free for another")
+	// An identical attempt that Core refused for a moment discarded the record
+	// while Core committed this one: Core's record wins.
+	committed, err := commitHandoff(t, ctx, store, h, 7)
+	require.NoError(t, err)
+	require.Equal(t, StateCustodyHandoffCommitted, committed.State)
+	require.Equal(t, committed, readHandoff(t, ctx, store, h))
 }
 
 func TestStateCustodyHandoffRefusesIncompleteRequests(t *testing.T) {
@@ -149,8 +167,7 @@ func TestStateCustodyHandoffMigrationRefusesToDiscardRecords(t *testing.T) {
 	provider, err := goose.NewProvider(goose.DialectPostgres, db, source, goose.WithDisableGlobalRegistry(true), goose.WithGoMigrations(goose.NewGoMigration(2, &goose.GoFunc{RunTx: hstandardoutbox.MigrateUp01}, &goose.GoFunc{RunTx: hstandardoutbox.MigrateDown01})))
 	require.NoError(t, err)
 	h := testStateCustodyHandoff(uuid.New())
-	_, err = prepareHandoff(t, ctx, store, h)
-	require.NoError(t, err)
+	recordHandoff(t, ctx, store, h)
 	_, err = provider.DownTo(ctx, 56)
 	require.ErrorContains(t, err, "cannot discard state custody hand-overs")
 	require.NotNil(t, readHandoff(t, ctx, store, h))
@@ -159,4 +176,91 @@ func TestStateCustodyHandoffMigrationRefusesToDiscardRecords(t *testing.T) {
 	require.NoError(t, err)
 	_, err = provider.Up(ctx)
 	require.NoError(t, err)
+}
+
+// dryRunHandoff runs every precondition of h and writes nothing.
+func dryRunHandoff(t *testing.T, ctx context.Context, store Databaser, env string, h StateCustodyHandoff, attest bool) (*StateCustodyHandoff, []ErrConflict) {
+	t.Helper()
+	tx, err := store.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, tx.Rollback()) }()
+	checked, blockers, err := HandOverStateCustody(ctx, tx, "project", env, h, attest, true)
+	require.NoError(t, err)
+	return checked, blockers
+}
+
+func requireBlockers(t *testing.T, blockers []ErrConflict, codes ...string) {
+	t.Helper()
+	var actual []string
+	for _, blocker := range blockers {
+		actual = append(actual, blocker.Code)
+	}
+	require.Equal(t, codes, actual, "%v", blockers)
+}
+
+func TestStateCustodyHandoffChecksTheDataPlanePreconditions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	db := store.(*databaser)
+	params := custodyParams()
+	older := legacyCustodyBase(t, ctx, store, "checked", params)
+	// Upgraded history: dispatched, never proven stopped, its window still open.
+	_, err := db.ExecContext(ctx, `UPDATE deployment_dispatch_budgets SET completion_received_at=NULL,first_attempt_at=now()-interval '30 minutes',deadline=now()+interval '30 minutes' WHERE deployment_id=$1`, older.Id)
+	require.NoError(t, err)
+	anchor := legacyCustodyBase(t, ctx, store, "checked", params)
+	h := testStateCustodyHandoff(params.DeploymentEnvUuid)
+
+	_, blockers := dryRunHandoff(t, ctx, store, "checked", h, true)
+	requireBlockers(t, blockers, CodeOutcomeUnreconciled)
+	require.Equal(t, older.Id, blockers[0].DeploymentID.Must(), "an attestation waits for the dispatch window to close")
+	_, err = db.ExecContext(ctx, `UPDATE deployment_dispatch_budgets SET deadline=now()-interval '1 minute' WHERE deployment_id=$1`, older.Id)
+	require.NoError(t, err)
+	_, blockers = dryRunHandoff(t, ctx, store, "checked", h, false)
+	requireBlockers(t, blockers, CodeOutcomeUnreconciled)
+	checked, blockers := dryRunHandoff(t, ctx, store, "checked", h, true)
+	requireBlockers(t, blockers)
+	require.Equal(t, uuid.NullUUID{UUID: anchor.Id, Valid: true}, checked.AnchorDeploymentID)
+	require.Equal(t, []uuid.UUID{older.Id}, checked.AttestedDeploymentIDs)
+	require.Nil(t, readHandoff(t, ctx, store, h), "a dry run writes nothing")
+
+	other := h
+	other.FromRunnerID = "other-runner"
+	_, blockers = dryRunHandoff(t, ctx, store, "checked", other, true)
+	requireBlockers(t, blockers, CodeHandoffRunnerDiffers)
+	require.Equal(t, anchor.Id, blockers[0].DeploymentID.Must())
+
+	receipt := testDeploymentAdmissionIntent()
+	receipt.OrgID, receipt.ProjectUUID, receipt.EnvironmentUUID = h.OrgID, h.ProjectUUID, h.EnvironmentID
+	_, err = handoffTx(t, ctx, store, func(tx Tx) (*DeploymentAdmissionReceipt, error) {
+		return PrepareDeploymentAdmissionReceipt(ctx, tx, receipt)
+	})
+	require.NoError(t, err)
+	legacy := params
+	legacy.NativeTarget, legacy.RunnerId = nil, "job-runner"
+	_, err = createCustodyDeployment(t, ctx, store, "checked", legacy)
+	require.NoError(t, err)
+	_, blockers = dryRunHandoff(t, ctx, store, "checked", h, true)
+	requireBlockers(t, blockers, CodeEnvironmentBusy, CodeEnvironmentBusy)
+}
+
+func TestStateCustodyHandoffRecordsTheCheckedHandoff(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	params := custodyParams()
+	anchor := legacyCustodyBase(t, ctx, store, "recorded", params)
+	h := testStateCustodyHandoff(params.DeploymentEnvUuid)
+	var blockers []ErrConflict
+	prepared, err := handoffTx(t, ctx, store, func(tx Tx) (*StateCustodyHandoff, error) {
+		var prepared *StateCustodyHandoff
+		var err error
+		prepared, blockers, err = HandOverStateCustody(ctx, tx, "project", "recorded", h, false, false)
+		return prepared, err
+	})
+	require.NoError(t, err)
+	require.Empty(t, blockers)
+	require.Equal(t, StateCustodyHandoffPrepared, prepared.State)
+	require.Equal(t, uuid.NullUUID{UUID: anchor.Id, Valid: true}, prepared.AnchorDeploymentID)
+	require.Equal(t, prepared, readHandoff(t, ctx, store, h))
 }

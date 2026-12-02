@@ -77,6 +77,12 @@ resources:
       host: ${resources.dns.host}
       port: 8080
       path: /orgs/[^/]+/projects/[^/]+/envs/[^/]+/runner-rollouts($|/.*)
+  hand-over-runner-route:
+    type: route
+    params:
+      host: ${resources.dns.host}
+      port: 8080
+      path: /orgs/[^/]+/projects/[^/]+/envs/[^/]+/hand-over-runner($|/.*)
   well-known-route:
     type: route
     params:

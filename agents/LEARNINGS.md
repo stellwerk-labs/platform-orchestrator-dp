@@ -189,3 +189,7 @@ A native Deployment is refused until every one of these holds: the Data Plane ha
 ## 2026-12-01: A new migration advances the migration history test
 
 `TestMigrationHistoryReconciliation` asserts the exact versions an upgrade from 54, 55 and 56 applies, so each new migration must extend that list. Pin the change in the same commit as the migration.
+
+## 2026-12-01: Unpublished SDK changes in this repository
+
+The root module pins both SDKs by pseudo-version, its own `shared/` included, so a regenerated `shared/genclient` is invisible to `integration-tests` until it is published. Call a new operation there with `pinActorJSON` and decode into `internal/api` types. A local `replace` of the Control Plane SDK must be prepared with `scripts/prepare-sdk-license.py`, or the image's license collection refuses it, and it must stay out of commits.

@@ -42,6 +42,7 @@ type deploymentAdmissionCore interface {
 	AuthorizeDeploymentAdmissionWithResponse(context.Context, string, uuid.UUID, platformorchestratorcp.AuthorizeDeploymentAdmissionJSONRequestBody, ...platformorchestratorcp.RequestEditorFn) (*platformorchestratorcp.AuthorizeDeploymentAdmissionResponse, error)
 	SealDeploymentAdmissionAbsenceWithResponse(context.Context, string, uuid.UUID, platformorchestratorcp.SealDeploymentAdmissionAbsenceJSONRequestBody, ...platformorchestratorcp.RequestEditorFn) (*platformorchestratorcp.SealDeploymentAdmissionAbsenceResponse, error)
 	SettleDeploymentAdmissionWithResponse(context.Context, string, uuid.UUID, platformorchestratorcp.SettleDeploymentAdmissionJSONRequestBody, ...platformorchestratorcp.RequestEditorFn) (*platformorchestratorcp.SettleDeploymentAdmissionResponse, error)
+	HandOverEnvironmentCustodyWithResponse(context.Context, string, uuid.UUID, platformorchestratorcp.HandOverEnvironmentCustodyJSONRequestBody, ...platformorchestratorcp.RequestEditorFn) (*platformorchestratorcp.HandOverEnvironmentCustodyResponse, error)
 }
 
 type OrdinaryDeploymentAdmissionService struct {

@@ -403,8 +403,7 @@ func TestStateCustodyPreparedHandoffFencesEveryDeployment(t *testing.T) {
 	store := dispatchTestStore(t, ctx)
 	params := custodyParams()
 	base := legacyCustodyBase(t, ctx, store, "prepared", params)
-	_, err := prepareHandoff(t, ctx, store, custodyHandoff(params, base.Id))
-	require.NoError(t, err)
+	recordHandoff(t, ctx, store, custodyHandoff(params, base.Id))
 	legacy := params
 	legacy.NativeTarget, legacy.RunnerId = nil, "job-runner"
 	for name, attempt := range map[string]CreateDeploymentParams{"job Runner": legacy, "Native target": params} {
@@ -424,9 +423,8 @@ func TestStateCustodyCommittedHandoffAdmitsOnlyItsNativeTarget(t *testing.T) {
 	params := custodyParams()
 	base := legacyCustodyBase(t, ctx, store, "committed", params)
 	h := custodyHandoff(params, base.Id)
-	_, err := prepareHandoff(t, ctx, store, h)
-	require.NoError(t, err)
-	_, err = commitHandoff(t, ctx, store, h, 4)
+	recordHandoff(t, ctx, store, h)
+	_, err := commitHandoff(t, ctx, store, h, 4)
 	require.NoError(t, err)
 	legacy := params
 	legacy.NativeTarget, legacy.RunnerId = nil, "job-runner"
@@ -468,8 +466,7 @@ func TestStateCustodyCommittedHandoffExcusesOnlyAttestedWriters(t *testing.T) {
 			if attested {
 				h.AttestedDeploymentIDs = []uuid.UUID{older.Id}
 			}
-			_, err = prepareHandoff(t, ctx, store, h)
-			require.NoError(t, err)
+			recordHandoff(t, ctx, store, h)
 			_, err = commitHandoff(t, ctx, store, h, 4)
 			require.NoError(t, err)
 			_, err = createCustodyDeployment(t, ctx, store, name, params)

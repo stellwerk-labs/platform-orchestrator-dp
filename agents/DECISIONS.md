@@ -175,3 +175,14 @@ The Data Plane suite builds the Data Plane from source, already has real Core ad
 - While the hand-over's anchor is still the state head, the record's Native target is the custodian; after the first Native Deployment the custody chain continues as before.
 - Earlier writers without stop proof are excused only when the record lists them as attested. Deployment timestamps cannot be ordered against the hand-over's lock, so they do not decide it.
 - The admission watermark ignores receipts up to Core's hand-over epoch, like Core's history check. The unresolved-receipt check still covers the whole history: the hand-over requires it resolved.
+
+## 2026-12-01: The public hand-over operation
+
+- The operation lives at `POST .../envs/{envId}/hand-over-runner`, not at the design's `.../envs/{envId}/actions/hand-over-runner`: Core's public route owns every `/envs/{envId}/actions/...` path on the shared host (Core's `score.yaml` and this suite's `score.cp.yaml`), and the public router takes the first matching route, so the designed path reached Core and answered 404. Next to `runner-rollouts` the path overlaps nothing.
+- A refusal is answered with the standard error envelope: `error` and `message` are the first blocker's, `details.blockers` lists every `{code, message, deployment_id?}`, the Data Plane's in check order and Core's one code last. Clients that read only `error` keep working; nothing new to learn for neighbouring 409s.
+- The Data Plane reuses existing codes (`environment_busy`, `outcome_unreconciled`) and Core's names for the cases it decides itself (`already_handed_over_differently`, `target_not_qualified`, `current_runner_differs`).
+- While the Data Plane refuses, Core is asked with `dry_run` so the operator sees both sides at once. A target the Data Plane cannot qualify, or a missing current Runner, is refused before Core: Core's request needs both.
+- Only Core's 409 removes a prepared record. Any other failure may hide a commit, so the Environment stays fenced until a repetition learns Core's answer.
+- An Environment has one hand-over, identified by its target Runner. Repeating it, by any user with `runner_write`, sends the stored request to Core unchanged and resolves nothing again, so a removed target Runner, a changed catalogue or an absent actor cannot leave the fence up for good. The record keeps the original actor and reason, which Core's exact replay needs. A commit whose prepared record a concurrent attempt has just discarded records it again: Core's record is the truth. These came from an independent review.
+- The acting user needs `runner_write` on the organization and must be attributable, like `acknowledge-outcome`; Core refuses the system user anyway.
+- The public route is a new Score route next to `runner-rollouts`; the Helm chart's Data Plane route list needs the path too.

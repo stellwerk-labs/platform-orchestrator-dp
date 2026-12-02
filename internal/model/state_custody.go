@@ -10,6 +10,10 @@ import (
 	cp "github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3/genclient"
 )
 
+// stateCustodyHead selects the Deployment whose state an Environment's next
+// Deployment starts from: its effective state, else its last state Deployment.
+const stateCustodyHead = `COALESCE(effective.deployment_id,e.last_state_deployment_id)`
+
 // RequireStateCustody refuses an unreviewed state-location transfer. Creation
 // calls it under LockEnvironmentMutation; an earlier read is only a precheck.
 // A prepared hand-over fences every Deployment of its Environment. A committed
@@ -40,11 +44,11 @@ func RequireStateCustody(ctx context.Context, tx Tx, org, project, env string, e
 	var retained *cp.NativeExecutionTargetReference
 	var history bool
 	err = tx.QueryRowContext(ctx, `SELECT count(*) OVER (), e.id,e.org_id,e.project_id,e.env_id,
- COALESCE(effective.deployment_id,e.last_state_deployment_id),d.de_id,d.runner_id,d.native_target,
+ `+stateCustodyHead+`,d.de_id,d.runner_id,d.native_target,
  EXISTS(SELECT 1 FROM deployments history WHERE history.de_id=e.id)
  FROM deployment_environments e
  LEFT JOIN deployment_effective_state effective ON effective.environment_id=e.id
- LEFT JOIN deployments d ON d.id=COALESCE(effective.deployment_id,e.last_state_deployment_id)
+ LEFT JOIN deployments d ON d.id=`+stateCustodyHead+`
  WHERE e.id=$1 OR (e.org_id=$2 AND e.project_id=$3 AND e.env_id=$4)
  LIMIT 1`, environment, org, project, env).Scan(&matches, &id, &storedOrg, &storedProject, &storedEnv, &anchor, &anchorEnvironment, &anchorRunner, asJson(&retained), &history)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -98,15 +102,23 @@ func requirePriorStateWritersStopped(ctx context.Context, tx Tx, org string, env
 	if err != nil || len(unresolved) == 0 {
 		return err
 	}
-	return NewErrCodedConflict(CodeOutcomeUnreconciled, "a prior state-writing Deployment has no authoritative stop proof").AboutDeployment(unresolved[0])
+	return NewErrCodedConflict(CodeOutcomeUnreconciled, "a prior state-writing Deployment has no authoritative stop proof").AboutDeployment(unresolved[0].ID)
+}
+
+// stateWriter is a state-writing Deployment without stop proof.
+type stateWriter struct {
+	ID uuid.UUID
+	// Attestable is set once the Deployment is terminal and its dispatch
+	// window has closed, so an operator may attest that it stopped.
+	Attestable bool
 }
 
 // stateWritersWithoutStopProof lists, oldest first, the deploy, rollback and
 // destroy Deployments of an Environment whose possibly started Runner has no
 // authoritative stop proof, except those whose stop a committed hand-over
 // attests.
-func stateWritersWithoutStopProof(ctx context.Context, tx Tx, org string, environment uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT d.id FROM deployments d
+func stateWritersWithoutStopProof(ctx context.Context, tx Tx, org string, environment uuid.UUID) ([]stateWriter, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT d.id,d.status IN ('succeeded','failed') AND COALESCE(budget.deadline<=now(),false) FROM deployments d
  JOIN deployment_environments e ON e.id=d.de_id
  LEFT JOIN deployment_dispatch_budgets budget ON budget.deployment_id=d.id
  WHERE e.id=$1 AND e.org_id=$2 AND d.mode IN ('deploy','rollback','destroy')
@@ -124,13 +136,13 @@ func stateWritersWithoutStopProof(ctx context.Context, tx Tx, org string, enviro
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var unresolved []uuid.UUID
+	var unresolved []stateWriter
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var writer stateWriter
+		if err := rows.Scan(&writer.ID, &writer.Attestable); err != nil {
 			return nil, err
 		}
-		unresolved = append(unresolved, id)
+		unresolved = append(unresolved, writer)
 	}
 	return unresolved, rows.Err()
 }

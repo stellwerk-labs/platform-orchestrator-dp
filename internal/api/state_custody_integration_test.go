@@ -144,15 +144,13 @@ func commitTestHandoff(t *testing.T, f *queueFixture) {
 	tx, err := f.store.BeginTx(f.ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
-	anchor, err := model.EffectiveStateDeploymentID(f.ctx, tx, f.core.envUUID)
-	require.NoError(t, err)
-	h, err := model.PrepareStateCustodyHandoff(f.ctx, tx, model.StateCustodyHandoff{
+	h, blockers, err := model.HandOverStateCustody(f.ctx, tx, queueProject, queueEnv, model.StateCustodyHandoff{
 		OrgID: queueOrg, EnvironmentID: f.core.envUUID, ProjectUUID: f.core.projectUUID, HandoffID: uuid.New(),
-		AnchorDeploymentID: uuid.NullUUID{UUID: anchor, Valid: anchor != uuid.Nil}, FromRunnerID: queueRunner, FromRunnerUUID: uuid.New(),
-		NativeTarget: *nativeTargetFixture(), ActorID: f.actor, Reason: "move to the Native Runner",
-	})
+		FromRunnerID: queueRunner, FromRunnerUUID: uuid.New(), NativeTarget: *nativeTargetFixture(), ActorID: f.actor, Reason: "move to the Native Runner",
+	}, false, false)
 	require.NoError(t, err)
-	_, err = model.CommitStateCustodyHandoff(f.ctx, tx, queueOrg, f.core.envUUID, h.HandoffID, 1)
+	require.Empty(t, blockers)
+	_, err = model.CommitStateCustodyHandoff(f.ctx, tx, *h, 1)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit())
 }

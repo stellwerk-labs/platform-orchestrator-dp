@@ -217,8 +217,7 @@ func TestNativeAdmissionKnowledgeStartsAtACommittedHandoff(t *testing.T) {
 
 	h := testStateCustodyHandoff(intent.EnvironmentUUID)
 	h.OrgID, h.ProjectUUID = intent.OrgID, intent.ProjectUUID
-	_, err = prepareHandoff(t, f.ctx, f.store, h)
-	require.NoError(t, err)
+	recordHandoff(t, f.ctx, f.store, h)
 	_, err = latest()
 	require.ErrorIs(t, err, ErrEnvironmentBusy)
 	_, err = commitHandoff(t, f.ctx, f.store, h, 4)
