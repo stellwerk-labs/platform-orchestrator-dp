@@ -400,6 +400,30 @@ func TestHandOverEnvironmentRunnerListsEveryBlockerOnBothSides(t *testing.T) {
 	require.True(t, *core.calls()[0].DryRun, "Core only checks while the Data Plane refuses")
 }
 
+func TestHandOverEnvironmentRunnerNamesTheRemedyOfEachUnprovenStop(t *testing.T) {
+	f, _, _ := newHandoffFixture(t)
+	plugin := f.mustDeploy(queueBody(nil))
+	f.markPluginDispatched(plugin.Id)
+	_, err := f.store.UpdateDeploymentStatusAndOutputs(f.ctx, nil, plugin.Id, model.UpdateDeploymentStatusAndOutputsParams{Status: model.DeploymentStatusFailed, StatusMessage: "watchdog timeout"})
+	require.NoError(t, err)
+	require.NoError(t, f.server.DeploymentAdmissions.SettleDeployment(f.ctx, plugin.Id))
+	// The failed Deployment fences the Environment and wrote its state without Runner stop proof.
+	response := f.handOver(handoffBody(nil), f.actor)
+	require.Equal(t, []string{model.CodeOutcomeUnreconciled, model.CodeHandoffRunnerStopUnproven}, decodeHandoffRefusal(t, response))
+	var refusal EnvironmentHandoffRefusal
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &refusal))
+	require.Contains(t, refusal.Details.Blockers[0].Message, "acknowledge its outcome")
+	require.Contains(t, refusal.Details.Blockers[1].Message, "attest in the hand-over")
+
+	f.exec(`UPDATE deployment_dispatch_budgets SET first_attempt_at=now()-interval '2 hours', deadline=now()-interval '1 hour' WHERE deployment_id=$1`, plugin.Id)
+	attested := f.handOver(handoffBody(map[string]any{"attest_legacy_writers_stopped": true, "dry_run": true}), f.actor)
+	require.Equal(t, []string{model.CodeOutcomeUnreconciled}, decodeHandoffRefusal(t, attested), "attesting does not lift the fence")
+	acknowledged := f.call(http.MethodPost, "/internal/orgs/"+queueOrg+"/deployments/"+plugin.Id.String()+"/actions/acknowledge-outcome",
+		map[string]any{"reason": "runner job removed"}, f.actor, "")
+	require.Equal(t, http.StatusCreated, acknowledged.Code, acknowledged.Body.String())
+	decodeHandoff(t, f.handOver(handoffBody(nil), f.actor), http.StatusCreated)
+}
+
 func TestHandOverEnvironmentRunnerAttestsOnlyForAnOutcomeAcknowledger(t *testing.T) {
 	f, core, _ := newHandoffFixture(t)
 	operator := uuid.New()

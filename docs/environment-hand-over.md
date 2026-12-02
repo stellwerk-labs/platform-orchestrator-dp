@@ -32,6 +32,18 @@ Under the Environment lock, the Data Plane requires:
   A terminal one whose dispatch window has closed may instead be covered by
   `attest_legacy_writers_stopped: true`; the record lists the attested ones.
 
+Two blockers look alike and have different remedies:
+
+- `outcome_unreconciled`: a failed plugin-dispatched Deployment or observation
+  with an unknown outcome fences the Environment, as it fences every
+  Deployment. Acknowledge its outcome once its Runner has stopped and its
+  dispatch window has closed (see `runner-dispatch-recovery.md`). Attesting
+  does not lift a fence.
+- `runner_stop_unproven`: an earlier state-writing Deployment has no Runner
+  stop proof. Once it has finished and its dispatch window has closed, attest
+  in the hand-over that its Runner stopped. An acknowledged outcome counts as
+  stop proof too.
+
 Core then requires, among others, that the Runner rules select exactly the
 target and that both Runners have the same state configuration digest (see the
 Control Plane's `environment-custody-handoff.md`).
@@ -73,8 +85,8 @@ those of the job Runner's last successful Deployment.
   first blocker's; `details.blockers` lists each `{code, message,
   deployment_id?}`, the Data Plane's in check order and then Core's first failed
   precondition. The Data Plane's codes are `already_handed_over_differently`,
-  `target_not_qualified`, `current_runner_differs`, `environment_busy` and
-  `outcome_unreconciled`.
+  `target_not_qualified`, `current_runner_differs`, `environment_busy`,
+  `outcome_unreconciled` and `runner_stop_unproven`.
   `environment_busy` also answers while another hand-over request for the
   Environment is running, and Core's `plugin_actor_forbidden` means Core refused
   the actor who prepared the hand-over; its prepared record is then removed.

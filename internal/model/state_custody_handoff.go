@@ -27,6 +27,12 @@ const (
 	CodeHandoffTargetUnqualified = "target_not_qualified"
 )
 
+// CodeHandoffRunnerStopUnproven refuses a hand-over while an earlier
+// state-writing Deployment lacks Runner stop proof the hand-over can attest.
+// An Environment fence keeps CodeOutcomeUnreconciled, whose remedy is
+// acknowledging the outcome.
+const CodeHandoffRunnerStopUnproven = "runner_stop_unproven"
+
 const maxStateCustodyHandoffReasonLength = 1000
 
 // StateCustodyHandoff is the Data Plane's half of moving an Environment from
@@ -190,8 +196,9 @@ func checkStateCustodyHandoff(ctx context.Context, tx Tx, project, env string, h
 			h.AttestedDeploymentIDs = append(h.AttestedDeploymentIDs, writer.ID)
 			continue
 		}
-		blockers = append(blockers, NewErrCodedConflict(CodeOutcomeUnreconciled,
-			"a prior state-writing Deployment has no Runner stop proof; once it is terminal and its dispatch window has closed, attest that it stopped").AboutDeployment(writer.ID))
+		blockers = append(blockers, NewErrCodedConflict(CodeHandoffRunnerStopUnproven,
+			"a prior state-writing Deployment has no Runner stop proof; once it has finished and its Runner dispatch window has closed, attest in the hand-over that its Runner stopped").
+			AboutDeployment(writer.ID))
 	}
 	return blockers, nil
 }

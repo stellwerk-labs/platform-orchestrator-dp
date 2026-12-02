@@ -35,7 +35,7 @@ func RequireObservationStopped(ctx context.Context, tx Tx, environmentID uuid.UU
 		return err
 	}
 	if held {
-		return NewErrCodedConflict(CodeOutcomeUnreconciled, "Environment observation may still own its state lock")
+		return NewErrCodedConflict(CodeOutcomeUnreconciled, "Environment observation may still own its state lock; acknowledge the failed observation's outcome once its Runner has stopped and its dispatch window has closed")
 	}
 	return nil
 }

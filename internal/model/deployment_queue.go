@@ -186,7 +186,7 @@ func requireReplaceableStateHead(ctx context.Context, tx Tx, stateHead uuid.UUID
 		return err
 	}
 	if fence.IsSet() {
-		return NewErrCodedConflict(CodeOutcomeUnreconciled, fmt.Sprintf("failed plugin-dispatched Deployment '%s' may still have an active Runner; outcome is unreconciled", stateHead)).
+		return NewErrCodedConflict(CodeOutcomeUnreconciled, fmt.Sprintf("failed plugin-dispatched Deployment '%s' may still have an active Runner; acknowledge its outcome once that Runner has stopped and its dispatch window has closed", stateHead)).
 			AboutDeployment(stateHead)
 	}
 	return nil

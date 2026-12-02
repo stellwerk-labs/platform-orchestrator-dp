@@ -235,6 +235,7 @@ func TestObservationUnknownCompletionFencesAndLateReceiptReleases(t *testing.T) 
 	require.NoError(t, err)
 	_, err = f.create(t, DeploymentModeDeploy, nil)
 	requireConflictCode(t, err, CodeOutcomeUnreconciled)
+	require.ErrorContains(t, err, "acknowledge the failed observation's outcome", "the refusal names its remedy")
 	tx, err := f.store.BeginTx(f.ctx, nil)
 	require.NoError(t, err)
 	body := map[string]any{"status": "failure"}
