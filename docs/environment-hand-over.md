@@ -24,7 +24,9 @@ Environment, like acknowledging a single unknown outcome.
 
 Under the Environment lock, the Data Plane requires:
 
-- a target Runner it qualifies for Native execution;
+- a target Runner it qualifies for Native execution that announces
+  `state.guard.v1`, so the [state guard](state-guard.md) covers its first
+  Deployments;
 - nothing executing, leased, queued, fenced or with an unsettled pipeline, and
   no Deployment admission unsettled with Core;
 - a state Deployment, if any, written by the Environment's current Runner;
@@ -70,13 +72,15 @@ Environment's state is there and current: in Kubernetes the secret
 `<path prefix>/<environment uuid>/terraform.tfstate`. Its resources must be
 those of the job Runner's last successful Deployment.
 
-The [state guard](state-guard.md) is the safety net behind this check. When the
-target agent announces `state.guard.v1`, a Deployment that finds an empty state
-although the job Runner's last successful Deployment had resources holds for a
-human approval instead of applying. An agent without the capability has no such
-net, so announce it before the hand-over. For an agent that is already running,
-that is a catalogue update with its own maintenance window (see the Runner's
-`native-rollout-catalogue-updates.md`).
+The [state guard](state-guard.md) is the safety net behind this check. A
+Deployment of the target agent that finds an empty state although the job
+Runner's last successful Deployment had resources holds for a human approval
+instead of applying. The hand-over therefore refuses an agent that does not
+announce `state.guard.v1` with `target_without_state_guard`. For an agent that
+is already running, announcing it is a catalogue update with its own maintenance
+window (see the Runner's `native-rollout-catalogue-updates.md`). The requirement
+is on the agent: Deployments after the hand-over get its default pipeline,
+version 2 with the guard, and a request can still select version 1.
 
 ## Answers
 
@@ -93,8 +97,9 @@ that is a catalogue update with its own maintenance window (see the Runner's
   first blocker's; `details.blockers` lists each `{code, message,
   deployment_id?}`, the Data Plane's in check order and then Core's first failed
   precondition. The Data Plane's codes are `already_handed_over_differently`,
-  `target_not_qualified`, `current_runner_differs`, `environment_busy`,
-  `outcome_unreconciled` and `runner_stop_unproven`.
+  `target_not_qualified`, `target_without_state_guard`,
+  `current_runner_differs`, `environment_busy`, `outcome_unreconciled` and
+  `runner_stop_unproven`.
   `environment_busy` also answers while another hand-over request for the
   Environment is running, and Core's `plugin_actor_forbidden` means Core refused
   the actor who prepared the hand-over; its prepared record is then removed.

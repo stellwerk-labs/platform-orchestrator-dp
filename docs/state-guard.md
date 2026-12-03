@@ -63,6 +63,9 @@ A destroy that holds keeps an Environment deletion `deleting`. Approving it
 means the platform forgets the resources it recorded; declining leaves the
 Environment `deleting` until a later destroy succeeds.
 
+Initializing creates an empty state where the backend does so on first use,
+the Kubernetes backend for one; it holds no resources.
+
 If the agent cannot initialize the backend or read the state, the Deployment
 fails with `state_guard_failed`. That is never read as empty or as not empty.
 The check keeps no logs; start a Plan to see the initialization output.
@@ -77,8 +80,9 @@ Deployment then stays `executing` with a delivery refusal message. The deploymen
 default the Environment's Runner gets. A plugin that names the builtin pipeline
 gets the same default.
 
-To announce it, add `state.guard.v1` to the agent's `capabilities` and publish
-the updated catalogue to its registration (see the Runner's
+A hand-over to an agent is refused unless the agent announces it (see
+`environment-hand-over.md`). To announce it, add `state.guard.v1` to the agent's
+`capabilities` and publish the updated catalogue to its registration (see the Runner's
 `native-rollout-catalogue-updates.md`). Upgrade every Data Plane replica first:
 an older replica neither knows version 2 nor sends the step correctly.
 
