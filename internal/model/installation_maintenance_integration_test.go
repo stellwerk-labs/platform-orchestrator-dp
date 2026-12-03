@@ -151,7 +151,7 @@ func TestJobRunnerRetirementMigrationRefusesToForget(t *testing.T) {
 	require.True(t, state.JobRunnersRetired)
 }
 
-func TestMaintenanceCountsJobRunnerDeployments(t *testing.T) {
+func TestMaintenanceCountsAndListsJobRunnerDeployments(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	store := dispatchTestStore(t, ctx)
@@ -160,27 +160,78 @@ func TestMaintenanceCountsJobRunnerDeployments(t *testing.T) {
 		_, err := store.(*databaser).ExecContext(ctx, `INSERT INTO runner_job_reservations(deployment_id,org_id,runner_id) SELECT d.id,e.org_id,d.runner_id FROM deployments d JOIN deployment_environments e ON e.id=d.de_id WHERE d.id=$1`, deployment)
 		require.NoError(t, err)
 	}
+	// A watchdog failure ends the Deployment but is not proof that its Runner stopped.
+	failReserved := func(deployment uuid.UUID, mode DeploymentMode) {
+		t.Helper()
+		reserve(deployment)
+		_, err := store.(*databaser).ExecContext(ctx, `UPDATE deployments SET status='failed',mode=$2 WHERE id=$1`, deployment, mode)
+		require.NoError(t, err)
+	}
 	native, err := createCustodyDeployment(t, ctx, store, "native", custodyParams())
 	require.NoError(t, err)
 	reserve(native.Id)
 	job := custodyParams()
 	job.NativeTarget, job.RunnerId = nil, "job-runner"
-	_, err = createCustodyDeployment(t, ctx, store, "job", job)
+	executing, err := createCustodyDeployment(t, ctx, store, "job", job)
 	require.NoError(t, err)
-	// A watchdog failure ends the Deployment but is not proof that its Runner stopped.
 	job.DeploymentEnvUuid = uuid.New()
 	failed, err := createCustodyDeployment(t, ctx, store, "failed", job)
 	require.NoError(t, err)
-	reserve(failed.Id)
-	_, err = store.(*databaser).ExecContext(ctx, `UPDATE deployments SET status='failed' WHERE id=$1`, failed.Id)
+	failReserved(failed.Id, DeploymentModeDeploy)
+	job.DeploymentEnvUuid = uuid.New()
+	observation, err := createCustodyDeployment(t, ctx, store, "drift", job)
 	require.NoError(t, err)
-	state, err := ReadInstallationMaintenance(ctx, store)
+	failReserved(observation.Id, DeploymentModeObservation)
+
+	settings, err := ReadDeploymentSettings(ctx, store)
 	require.NoError(t, err)
-	require.EqualValues(t, 2, state.Executing)
-	require.EqualValues(t, 2, state.JobRunnerDeployments)
+	require.EqualValues(t, 2, settings.Executing)
+	require.EqualValues(t, 3, settings.JobRunnerDeployments)
+	listed := func(d *DeploymentSummary, mode DeploymentMode, reason JobRunnerDeploymentReason) JobRunnerDeployment {
+		return JobRunnerDeployment{OrgID: "custody-org", ProjectID: "project", EnvID: d.EnvId, DeploymentID: d.Id, RunnerID: "job-runner",
+			Mode: mode, Reason: reason, CreatedAt: d.CreatedAt}
+	}
+	// Literal values, as the published schema names them.
+	require.Equal(t, JobRunnerDeploymentList{Deployments: []JobRunnerDeployment{
+		listed(observation, "observation", "runner_job_reserved"),
+		listed(failed, "deploy", "runner_job_reserved"),
+		listed(executing, "deploy", "executing"),
+	}}, settings.JobRunnerDeploymentList, "the counted Deployments, by Environment")
 }
 
-func TestMaintenanceDoesNotCountJobRunnerDeploymentsAttestedInACommittedHandoff(t *testing.T) {
+func TestMaintenanceBoundsTheJobRunnerDeploymentListButNotTheCount(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	store := dispatchTestStore(t, ctx)
+	job := custodyParams()
+	job.NativeTarget, job.RunnerId = nil, "job-runner"
+	first, err := createCustodyDeployment(t, ctx, store, "bulk", job)
+	require.NoError(t, err)
+	addCopies := func(n int) {
+		t.Helper()
+		_, err := store.(*databaser).ExecContext(ctx, `INSERT INTO deployments(id,de_id,created_at,mode,status,status_message,manifest,graph,tofu,runner_id)
+ SELECT gen_random_uuid(),de_id,created_at,mode,status,status_message,manifest,graph,tofu,runner_id FROM deployments CROSS JOIN generate_series(1,$2) WHERE id=$1`, first.Id, n)
+		require.NoError(t, err)
+	}
+	read := func() DeploymentSettings {
+		t.Helper()
+		settings, err := ReadDeploymentSettings(ctx, store)
+		require.NoError(t, err)
+		return settings
+	}
+	addCopies(jobRunnerDeploymentLimit - 1)
+	full := read()
+	require.EqualValues(t, jobRunnerDeploymentLimit, full.JobRunnerDeployments)
+	require.Len(t, full.JobRunnerDeploymentList.Deployments, jobRunnerDeploymentLimit)
+	require.False(t, full.JobRunnerDeploymentList.Truncated, "a list at its bound lacks nothing")
+	addCopies(1)
+	over := read()
+	require.EqualValues(t, jobRunnerDeploymentLimit+1, over.JobRunnerDeployments, "the count stays the total")
+	require.Len(t, over.JobRunnerDeploymentList.Deployments, jobRunnerDeploymentLimit)
+	require.True(t, over.JobRunnerDeploymentList.Truncated)
+}
+
+func TestMaintenanceNeitherCountsNorListsJobRunnerDeploymentsAttestedInACommittedHandoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	store := dispatchTestStore(t, ctx)
@@ -193,18 +244,22 @@ func TestMaintenanceDoesNotCountJobRunnerDeploymentsAttestedInACommittedHandoff(
 	require.NoError(t, err)
 	_, err = store.(*databaser).ExecContext(ctx, `UPDATE deployments SET status='failed' WHERE id=$1`, failed.Id)
 	require.NoError(t, err)
-	count := func() int64 {
+	read := func() DeploymentSettings {
 		t.Helper()
-		state, err := ReadInstallationMaintenance(ctx, store)
+		settings, err := ReadDeploymentSettings(ctx, store)
 		require.NoError(t, err)
-		return state.JobRunnerDeployments
+		return settings
 	}
 	h := custodyHandoff(params, failed.Id, failed.Id)
 	recordHandoff(t, ctx, store, h)
-	require.EqualValues(t, 1, count(), "a prepared hand-over attests nothing yet")
+	prepared := read()
+	require.EqualValues(t, 1, prepared.JobRunnerDeployments, "a prepared hand-over attests nothing yet")
+	require.Len(t, prepared.JobRunnerDeploymentList.Deployments, 1)
 	_, err = commitHandoff(t, ctx, store, h, 1)
 	require.NoError(t, err)
-	require.Zero(t, count(), "the committed hand-over attests that the job Runner stopped")
+	committed := read()
+	require.Zero(t, committed.JobRunnerDeployments, "the committed hand-over attests that the job Runner stopped")
+	require.Empty(t, committed.JobRunnerDeploymentList.Deployments)
 }
 
 func TestRetiredJobRunnersRejectEveryNewDeploymentMode(t *testing.T) {

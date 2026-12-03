@@ -59,7 +59,7 @@ func (s *Server) getInstallationMaintenance(c echo.Context) error {
 	if _, err := s.installationSettingsCaller(c, settingsReadPermission); err != nil {
 		return err
 	}
-	value, err := model.ReadInstallationMaintenance(c.Request().Context(), s.Database)
+	value, err := model.ReadDeploymentSettings(c.Request().Context(), s.Database)
 	if err != nil {
 		return err
 	}

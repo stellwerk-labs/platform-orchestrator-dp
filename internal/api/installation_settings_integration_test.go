@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 	"github.com/stellwerk-labs/platform-orchestrator-iam/shared/userid"
 	"github.com/stretchr/testify/require"
@@ -45,4 +46,26 @@ func TestDeploymentSettingsRetireJobRunnersOnlyOnce(t *testing.T) {
 	require.Equal(t, `"2"`, retire.Header().Get("ETag"))
 	require.True(t, decodeDeploymentSettings(t, f.changeDeploymentSettings(operator, "2", map[string]any{"enabled": true})).JobRunnersRetired)
 	f.requireError(f.changeDeploymentSettings(operator, "3", map[string]any{"job_runners_retired": false}), http.StatusConflict, "job_runner_retirement_irreversible")
+}
+
+func TestDeploymentSettingsListTheJobRunnerDeploymentsTheyCount(t *testing.T) {
+	f := newQueueFixture(t, DeploymentQueueConfig{})
+	spec, err := openapi3.NewLoader().LoadFromFile("../../openapi/installation-settings.yaml")
+	require.NoError(t, err)
+	schema := spec.Paths.Value("/platform-settings/deployments").Get.Responses.Status(http.StatusOK).Value.Content.Get("application/json").Schema.Value
+	listed := func() any {
+		t.Helper()
+		read := f.call(http.MethodGet, "/platform-settings/deployments", nil, userid.NewHumanUserId(), "")
+		require.Equal(t, http.StatusOK, read.Code, read.Body.String())
+		var settings map[string]any
+		require.NoError(t, json.Unmarshal(read.Body.Bytes(), &settings))
+		require.NoError(t, schema.VisitJSON(settings), "the read conforms to the published schema")
+		return settings["job_runner_deployment_list"].(map[string]any)["deployments"]
+	}
+	require.Empty(t, listed())
+	f.mustDeploy(queueBody(nil))
+	require.Len(t, listed(), 1, "the published schema checked a listed Deployment")
+	internal := f.call(http.MethodGet, "/internal/installation-maintenance", nil, userid.InternalSystemUuid, "")
+	require.Equal(t, http.StatusOK, internal.Code, internal.Body.String())
+	require.NotContains(t, internal.Body.String(), "job_runner_deployment_list", "Core reads at most 16 KiB of the read it polls")
 }

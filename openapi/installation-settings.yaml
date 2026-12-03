@@ -17,7 +17,7 @@
     "/platform-settings/deployments": {
       "get": {
         "operationId": "GetDeploymentMaintenance",
-        "description": "Requires platform_settings_read. Maintenance rejects new durable deployment and queue entries with HTTP 503 system_maintenance. Existing accepted deployments and queued requests continue. Future Rollout stages and new Drift/plan runs are new work. Reads, results and cancellations remain available. This setting does not stop services or prove all external effects are finished. job_runners_retired retires every Runner type except native-agent; it is one-way. Once set, every new Deployment on a job Runner is refused with HTTP 409 job_runner_retired, also a retained plan, a rollback, a destroy and a plugin dispatch. A queued request is rejected with that reason when it is promoted, an Environment deletion ends in delete_failed, and a job Runner observation is answered skipped with reason unsupported. Deployments already created finish. job_runner_deployments counts the job Runner Deployments that may still run.",
+        "description": "Requires platform_settings_read. Maintenance rejects new durable deployment and queue entries with HTTP 503 system_maintenance. Existing accepted deployments and queued requests continue. Future Rollout stages and new Drift/plan runs are new work. Reads, results and cancellations remain available. This setting does not stop services or prove all external effects are finished. job_runners_retired retires every Runner type except native-agent; it is one-way. Once set, every new Deployment on a job Runner is refused with HTTP 409 job_runner_retired, also a retained plan, a rollback, a destroy and a plugin dispatch. A queued request is rejected with that reason when it is promoted, an Environment deletion ends in delete_failed, and a job Runner observation is answered skipped with reason unsupported. Deployments already created finish. job_runner_deployments counts the job Runner Deployments that may still run, and job_runner_deployment_list lists them.",
         "responses": {
           "200": {
             "description": "Current settings. No-store; revision is also returned as an ETag.",
@@ -31,7 +31,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeploymentMaintenance"
+                  "$ref": "#/components/schemas/DeploymentSettings"
                 }
               }
             }
@@ -287,7 +287,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "Job Runner Deployments that may still run: executing, or failed while their Runner job is still reserved, as a watchdog failure leaves them, unless a committed hand-over attested that their Runner stopped. Uninstall job Runner workloads only at 0. A failed one that still counts, for example on an Environment that was never handed over or a job Runner observation, is cleared with acknowledge-outcome once its Runner has stopped. No endpoint lists the counted Deployments."
+            "description": "Job Runner Deployments that may still run: executing, or failed while their Runner job is still reserved, as a watchdog failure leaves them, unless a committed hand-over attested that their Runner stopped. Uninstall job Runner workloads only at 0. GET lists them in job_runner_deployment_list."
           },
           "queued_deployments": {
             "type": "integer",
@@ -321,6 +321,103 @@
           "runner_reservations",
           "unsettled_admissions",
           "executing_observations"
+        ]
+      },
+      "DeploymentSettings": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DeploymentMaintenance"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "job_runner_deployment_list": {
+                "$ref": "#/components/schemas/JobRunnerDeploymentList"
+              }
+            },
+            "required": [
+              "job_runner_deployment_list"
+            ]
+          }
+        ]
+      },
+      "JobRunnerDeploymentList": {
+        "type": "object",
+        "description": "The Deployments that job_runner_deployments counts, at most 1000, ordered by organization, project, Environment, creation time and Deployment ID. Read in the same snapshot as the count. Only GET answers it.",
+        "properties": {
+          "deployments": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/JobRunnerDeployment"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The list reached its bound and leaves Deployments out; job_runner_deployments stays the exact total. Those left out appear as listed ones are cleared."
+          }
+        },
+        "required": [
+          "deployments",
+          "truncated"
+        ]
+      },
+      "JobRunnerDeployment": {
+        "type": "object",
+        "description": "A job Runner Deployment that may still run.",
+        "properties": {
+          "org_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "env_id": {
+            "type": "string"
+          },
+          "deployment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runner_id": {
+            "type": "string",
+            "description": "The job Runner the Deployment was dispatched to."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "plan_only",
+              "deploy",
+              "rollback",
+              "rollback_plan",
+              "destroy",
+              "observation"
+            ],
+            "description": "deploy, rollback and destroy write the Environment's state; only those can be attested in a hand-over. observation is a Drift observation."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "executing",
+              "runner_job_reserved"
+            ],
+            "description": "Why it counts. executing: it still runs on its job Runner; wait until it finishes. runner_job_reserved: it failed while its Runner job is still reserved, as a watchdog failure leaves it, which is no proof that the Runner stopped. Clear it once its Runner has stopped and its dispatch window has closed: acknowledge-outcome clears every mode and releases its Runner job; while its Environment is neither being deleted nor handed over yet, a deploy, rollback or destroy also stops counting once a hand-over of that Environment with attest_legacy_writers_stopped is committed."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the Deployment was created."
+          }
+        },
+        "required": [
+          "org_id",
+          "project_id",
+          "env_id",
+          "deployment_id",
+          "runner_id",
+          "mode",
+          "reason",
+          "created_at"
         ]
       },
       "CostPolicy": {

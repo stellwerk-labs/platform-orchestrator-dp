@@ -33,18 +33,108 @@ type InstallationMaintenance struct {
 	Observations         int64 `json:"executing_observations"`
 }
 
+// jobRunnerDeploymentIDs selects the Deployments that JobRunnerDeployments
+// counts and DeploymentSettings lists. A UNION rather than an OR, so that each
+// part can use its partial index.
+const jobRunnerDeploymentIDs = `SELECT id FROM deployments WHERE status='executing' AND native_target IS NULL
+ UNION SELECT d.id FROM runner_job_reservations r JOIN deployments d ON d.id=r.deployment_id WHERE r.released_at IS NULL AND d.native_target IS NULL
+   AND NOT EXISTS(SELECT 1 FROM state_custody_handoffs h WHERE h.environment_id=d.de_id AND h.state='committed' AND h.attested_deployment_ids @> jsonb_build_array(d.id::text))`
+
+// jobRunnerDeploymentLimit bounds the list as Core bounds each list of its
+// job Runner retirement preview.
+const jobRunnerDeploymentLimit = 1000
+
+// DeploymentSettings is the operator's read: the maintenance state and the
+// job Runner Deployments behind its count. The internal read Core polls
+// leaves the list out; Core reads at most 16 KiB of it.
+type DeploymentSettings struct {
+	InstallationMaintenance
+	JobRunnerDeploymentList JobRunnerDeploymentList `json:"job_runner_deployment_list"`
+}
+
+type JobRunnerDeploymentList struct {
+	Deployments []JobRunnerDeployment `json:"deployments"`
+	// Truncated says that the list reached its bound and lacks Deployments.
+	Truncated bool `json:"truncated"`
+}
+
+// JobRunnerDeploymentReason says why a job Runner Deployment may still run.
+type JobRunnerDeploymentReason string
+
+const (
+	JobRunnerDeploymentExecuting JobRunnerDeploymentReason = "executing"
+	// JobRunnerDeploymentRunnerJobReserved has ended while its Runner job is
+	// still reserved, as a watchdog failure leaves it.
+	JobRunnerDeploymentRunnerJobReserved JobRunnerDeploymentReason = "runner_job_reserved"
+)
+
+type JobRunnerDeployment struct {
+	OrgID        string                    `json:"org_id"`
+	ProjectID    string                    `json:"project_id"`
+	EnvID        string                    `json:"env_id"`
+	DeploymentID uuid.UUID                 `json:"deployment_id"`
+	RunnerID     string                    `json:"runner_id"`
+	Mode         DeploymentMode            `json:"mode"`
+	Reason       JobRunnerDeploymentReason `json:"reason"`
+	CreatedAt    time.Time                 `json:"created_at"`
+}
+
 func ReadInstallationMaintenance(ctx context.Context, db Databaser) (InstallationMaintenance, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return InstallationMaintenance{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	return readInstallationMaintenance(ctx, tx)
+}
+
+func ReadDeploymentSettings(ctx context.Context, db Databaser) (DeploymentSettings, error) {
+	// One snapshot, so that the count agrees with the Deployments listed.
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return DeploymentSettings{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	maintenance, err := readInstallationMaintenance(ctx, tx)
+	if err != nil {
+		return DeploymentSettings{}, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT e.org_id,e.project_id,e.env_id,d.id,d.runner_id,d.mode,d.status,d.created_at
+ FROM (`+jobRunnerDeploymentIDs+`) job JOIN deployments d ON d.id=job.id JOIN deployment_environments e ON e.id=d.de_id
+ ORDER BY e.org_id,e.project_id,e.env_id,d.created_at,d.id LIMIT $1`, jobRunnerDeploymentLimit)
+	if err != nil {
+		return DeploymentSettings{}, err
+	}
+	defer func() { _ = rows.Close() }()
+	deployments := []JobRunnerDeployment{}
+	for rows.Next() {
+		var deployment JobRunnerDeployment
+		var status DeploymentStatus
+		if err := rows.Scan(&deployment.OrgID, &deployment.ProjectID, &deployment.EnvID, &deployment.DeploymentID, &deployment.RunnerID,
+			&deployment.Mode, &status, &deployment.CreatedAt); err != nil {
+			return DeploymentSettings{}, err
+		}
+		// Whatever else counts holds an unreleased Runner job reservation.
+		deployment.Reason = JobRunnerDeploymentRunnerJobReserved
+		if status == DeploymentStatusExecuting {
+			deployment.Reason = JobRunnerDeploymentExecuting
+		}
+		deployments = append(deployments, deployment)
+	}
+	if err := rows.Err(); err != nil {
+		return DeploymentSettings{}, err
+	}
+	return DeploymentSettings{InstallationMaintenance: maintenance, JobRunnerDeploymentList: JobRunnerDeploymentList{
+		Deployments: deployments,
+		Truncated:   int64(len(deployments)) < maintenance.JobRunnerDeployments,
+	}}, nil
+}
+
+func readInstallationMaintenance(ctx context.Context, tx Tx) (InstallationMaintenance, error) {
 	var out InstallationMaintenance
-	err = tx.QueryRowContext(ctx, `SELECT enabled,job_runners_retired,revision,updated_at,updated_by,
+	err := tx.QueryRowContext(ctx, `SELECT enabled,job_runners_retired,revision,updated_at,updated_by,
       (SELECT count(*) FROM deployments WHERE status='executing'),
-      (SELECT count(*) FROM (SELECT id FROM deployments WHERE status='executing' AND native_target IS NULL
-        UNION SELECT d.id FROM runner_job_reservations r JOIN deployments d ON d.id=r.deployment_id WHERE r.released_at IS NULL AND d.native_target IS NULL
-          AND NOT EXISTS(SELECT 1 FROM state_custody_handoffs h WHERE h.environment_id=d.de_id AND h.state='committed' AND h.attested_deployment_ids @> jsonb_build_array(d.id::text))) job),
+      (SELECT count(*) FROM (`+jobRunnerDeploymentIDs+`) job),
       (SELECT count(*) FROM environment_deployment_queue WHERE state='queued'),
       (SELECT count(*) FROM runner_job_reservations WHERE released_at IS NULL),
       (SELECT count(*) FROM deployment_admission_receipts WHERE core_settled_at IS NULL),
