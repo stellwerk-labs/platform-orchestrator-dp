@@ -221,3 +221,11 @@ The stack's public router publishes no `/platform-settings/*` route; call the Da
 ## 2026-12-02: Prove a lock test with an uncommitted write
 
 A test that only shows a settings write waiting for an earlier acceptance passes even when the flag is read outside the locking query, because the lock is still taken. The read semantics show only when the acceptance starts while the write is uncommitted: a plain read sees the old value, the locking read waits and sees the new one.
+
+## 2026-12-03: Core reads at most 16 KiB of the internal maintenance read
+
+Core polls `/internal/installation-maintenance` every two seconds through `readMaintenanceJSON`, which refuses a body over 16 KiB. Never add lists to `InstallationMaintenance`, which that read serves. Put operator detail on a separate type that only the public `GET /platform-settings/deployments` answers, as `DeploymentSettings` does.
+
+## 2026-12-03: A schema check needs an item to check
+
+Validating an API answer against its published schema catches renamed fields and wrong enum values only for the items that are present. Assert that the list holds an item before relying on the schema check, and pin enum values that the fixture cannot reach (here `runner_job_reserved`) in a cheaper test with literal values.
