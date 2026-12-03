@@ -94,7 +94,9 @@ the guard by listing the tool `state-guard` in phase `pre_plan`, once, in a
 recipe with the `apply` strategy; Core refuses it in a reviewed recipe, whose
 exact Plan a human approves anyway. Such a recipe runs only on agents that
 announce `state.guard.v1`, and the agent receives the step exactly as it does
-for the default. A recipe without it runs without the guard.
+for the default. A recipe without it runs without the guard. Upgrade every Data
+Plane before you publish a recipe with the step: an older one refuses it, and
+with it the project's whole pipeline list.
 
 ## Leaving it out
 

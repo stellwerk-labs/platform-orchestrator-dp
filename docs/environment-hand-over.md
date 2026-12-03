@@ -25,7 +25,7 @@ Environment, like acknowledging a single unknown outcome.
 Under the Environment lock, the Data Plane requires:
 
 - a target Runner it qualifies for Native execution that announces
-  `state.guard.v1`, so the [state guard](state-guard.md) covers its first
+  `state.guard.v1`, so the [state guard](state-guard.md) can run in its first
   Deployments;
 - nothing executing, leased, queued, fenced or with an unsettled pipeline, and
   no Deployment admission unsettled with Core;
@@ -80,7 +80,10 @@ announce `state.guard.v1` with `target_without_state_guard`. For an agent that
 is already running, announcing it is a catalogue update with its own maintenance
 window (see the Runner's `native-rollout-catalogue-updates.md`). The requirement
 is on the agent: Deployments after the hand-over get its default pipeline,
-version 2 with the guard, and a request can still select version 1.
+version 2 with the guard, and a request can still select version 1. With
+project pipeline policy, Deployments run the project's published recipes
+instead, so add `state-guard` to its default and rollback default recipes
+before handing over; a recipe without the step runs without the guard.
 
 ## Answers
 
@@ -114,8 +117,10 @@ version 2 with the guard, and a request can still select version 1.
   the Data Plane could not record Core's answer. Repeating the hand-over, not
   as a dry run, finishes or clears it.
 
-A target the Data Plane cannot qualify, or an Environment without a current
-Runner, is refused before Core is asked: the request to Core needs both.
+A target the Data Plane cannot qualify, an Environment without a current
+Runner, and a target without `state.guard.v1` are refused before the lock
+checks and before Core is asked, a dry run too: the request to Core needs the
+first two, and the third needs a catalogue update before anything else matters.
 
 ## Two steps, Core's record is the truth
 
