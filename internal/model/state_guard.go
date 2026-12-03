@@ -33,7 +33,7 @@ func StateGuardStep(steps []PipelineStep) (PipelineStep, bool) {
 // counts as success. Failed attempts do not: their effect is unknown.
 func RecordedStateResources(ctx context.Context, tx Tx, environment, current uuid.UUID) (bool, error) {
 	var recorded bool
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE((d.metrics->>'resource_nodes')::int,0)>0 FROM deployments d
+	err := tx.QueryRowContext(ctx, `SELECT d.mode<>'destroy' AND COALESCE((d.metrics->>'resource_nodes')::int,0)>0 FROM deployments d
  WHERE d.de_id=$1 AND d.id<>$2 AND d.mode IN ('deploy','rollback','destroy') AND (d.status='succeeded'
  OR EXISTS(SELECT 1 FROM deployment_late_runner_results l WHERE l.deployment_id=d.id AND l.result_status='success'))
  ORDER BY d.created_at DESC LIMIT 1`, environment, current).Scan(&recorded)
