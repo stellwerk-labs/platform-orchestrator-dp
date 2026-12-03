@@ -101,13 +101,6 @@ func (s *Server) innerCheck(ctx context.Context, userId uuid.UUID, orgId string,
 	ids, ctx := hlogger.EnsurePlatformOrchestratorIdsOnCtx(ctx)
 	ids.OrgId = orgId
 	ids.UserId = userId.String()
-	logger := hlogger.TraceScopedLoggerFromCtx(s.Logger, ctx).WithLazy(ids.AsLogField())
-
-	if c := middleware.GetEchoCtx(ctx); c != nil && c.Request().Header.Get("Po-Org-Id") == orgId {
-		logger.Warn("DEPRECATED ORG-TOKEN authorization used, please switch to real users")
-		middleware.SetAuthCheckedCtx(ctx)
-		return nil
-	}
 
 	if userId == userid.InternalSystemUuid {
 		// system user id can do these things for now
