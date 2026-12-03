@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -170,4 +171,37 @@ func TestNativeQualificationRefusesIncompleteAndIncompatibleInventory(t *testing
 	d.Cost = &model.PipelineCost{Enabled: true}
 	_, err = nativeExecutionTarget("org", r.Id, r, model.DeploymentModeDeploy, d)
 	require.ErrorContains(t, err, "cost estimation")
+}
+
+func TestDefaultPipelineCarriesTheStateGuardOnlyToAnnouncingAgents(t *testing.T) {
+	announcing := qualifiedNativeRunner(t)
+	config, err := announcing.RunnerConfiguration.AsNativeAgentRunnerConfiguration()
+	require.NoError(t, err)
+	capabilities := append(*config.Capabilities, model.StateGuardCapability)
+	config.Capabilities = &capabilities
+	require.NoError(t, announcing.RunnerConfiguration.FromNativeAgentRunnerConfiguration(config))
+	silent := qualifiedNativeRunner(t)
+	var job cp.Runner
+	require.NoError(t, json.Unmarshal([]byte(`{"type":"kubernetes-agent","supported_protocols":["stellwerk.pipeline/v1"],"capabilities":["state.guard.v1"]}`), &job.RunnerConfiguration))
+	guarded, err := model.ResolvePipeline(model.DefaultPipeline(true), model.DeploymentModeDeploy)
+	require.NoError(t, err)
+
+	for _, test := range []struct {
+		name    string
+		runner  cp.Runner
+		version int
+	}{{"announcing agent", announcing, 2}, {"silent agent", silent, 1}, {"job Runner", job, 1}} {
+		definition, err := pipelineForRunner(test.runner, model.DeploymentModeDeploy, nil)
+		require.NoError(t, err, test.name)
+		require.Equal(t, test.version, definition.Version, test.name)
+		_, err = pipelineForRunner(test.runner, model.DeploymentModeDeploy, guarded)
+		if test.version == 2 {
+			require.NoError(t, err, test.name)
+		} else {
+			require.ErrorContains(t, err, "cannot run the state guard", test.name)
+		}
+		listed := slices.DeleteFunc(builtinPipelineDefinitions(&test.runner), func(d model.PipelineDefinition) bool { return d.ID != model.PipelineDefault })
+		require.Len(t, listed, 1, test.name)
+		require.Equal(t, test.version, listed[0].Version, test.name)
+	}
 }

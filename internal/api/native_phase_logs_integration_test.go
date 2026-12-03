@@ -54,7 +54,7 @@ func TestNativePhaseLogsManagedReceiptAndRead(t *testing.T) {
 	definition, err := model.ResolvePipeline(nil, dep.Mode)
 	require.NoError(t, err)
 	dispatcher := PipelineDispatcher{Server: s, Key: key}
-	frozen, err := dispatcher.signCommand(dep, *definition, []byte("bounded accepted command"), json.RawMessage(`{}`), string(target.StateBackendType), nil, nil, material.Recipient)
+	frozen, err := dispatcher.signCommand(dep, *definition, []byte("bounded accepted command"), json.RawMessage(`{}`), string(target.StateBackendType), nil, nil, material.Recipient, nil)
 	require.NoError(t, err)
 	payload, err := model.FrozenPipelinePayload(frozen, dep)
 	require.NoError(t, err)
@@ -190,7 +190,7 @@ func TestNativePhaseLogSourceChildFrozenAuthority(t *testing.T) {
 	definition, err := model.ResolvePipeline(nil, dep.Mode)
 	require.NoError(t, err)
 	dispatcher := PipelineDispatcher{Server: f.server, Key: key}
-	raw, err := dispatcher.signCommand(dep, *definition, []byte("child accepted closure"), json.RawMessage(`{}`), string(target.StateBackendType), nil, &pipelineSourcePlan{SourcePlanID: sourceID, Subject: sourceSubject, BaseDeploymentID: uuid.NewString()}, dep.EncryptedLogsRecipient.Must())
+	raw, err := dispatcher.signCommand(dep, *definition, []byte("child accepted closure"), json.RawMessage(`{}`), string(target.StateBackendType), nil, &pipelineSourcePlan{SourcePlanID: sourceID, Subject: sourceSubject, BaseDeploymentID: uuid.NewString()}, dep.EncryptedLogsRecipient.Must(), nil)
 	require.NoError(t, err)
 	payload, err := model.FrozenPipelinePayload(raw, dep)
 	require.NoError(t, err)

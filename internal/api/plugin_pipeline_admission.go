@@ -21,6 +21,10 @@ func (s *Server) resolveExternalPipeline(ctx context.Context, org string, env *c
 	if err != nil {
 		return nil, nil, err
 	}
+	runner, err := s.requestedPipelineRunner(ctx, org, env)
+	if err != nil {
+		return nil, nil, err
+	}
 	var definition *model.PipelineDefinition
 	if selection == nil {
 		definition, err = selectProjectPipeline(choices, nil, mode)
@@ -36,16 +40,12 @@ func (s *Server) resolveExternalPipeline(ctx context.Context, org string, env *c
 		if choices == nil {
 			return nil, nil, model.NewErrConflict("pipeline policy service is unavailable")
 		}
-		definition, err = externalPipelineDefinition(choices, reference, mode)
+		definition, err = externalPipelineDefinition(choices, reference, mode, stateGuardRunner(*runner))
 	}
 	if err != nil {
 		return nil, nil, err
 	}
 	if err = s.bindRequestedPipelineCostPolicy(ctx, definition); err != nil {
-		return nil, nil, err
-	}
-	runner, err := s.requestedPipelineRunner(ctx, org, env)
-	if err != nil {
 		return nil, nil, err
 	}
 	target, err := nativeExecutionTarget(org, *env.RunnerId, *runner, mode, definition)
@@ -87,12 +87,12 @@ func (a *ExternalDeploymentHTTPAdapter) resolvePipelineAdmission(ctx context.Con
 	attempt := a.OrdinaryAdmissions.NewAttempt(org, *env.ProjectUuid, env.Uuid, actor, mode, "external-pipeline:"+plugin+":"+requestID)
 	return externalPipelineAdmission{Definition: definition, Runner: runner, Attempt: attempt}, nil
 }
-func externalPipelineDefinition(choices *p.PipelineChoices, reference p.PipelineReference, mode model.DeploymentMode) (*model.PipelineDefinition, error) {
+func externalPipelineDefinition(choices *p.PipelineChoices, reference p.PipelineReference, mode model.DeploymentMode, stateGuard bool) (*model.PipelineDefinition, error) {
 	if reference.Builtin != nil {
 		if choices.Policy.Enabled {
 			return nil, model.NewErrConflict("project requires an allowed published pipeline")
 		}
-		return model.ResolvePipeline(nil, mode)
+		return model.ResolvePipeline(model.DefaultPipeline(stateGuard), mode)
 	}
 	for _, version := range choices.Versions {
 		if version.Id == *reference.VersionId && version.Digest == reference.Digest {

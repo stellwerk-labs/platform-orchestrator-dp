@@ -30,7 +30,7 @@ func TestPipelineCommandBindsCanonicalBundleAndRecipe(t *testing.T) {
 	archive := []byte("compiled immutable archive")
 	definition, err := model.ResolvePipeline(&model.PipelineSelection{ID: model.PipelineReviewed, Version: 1}, model.DeploymentModeDeploy)
 	require.NoError(t, err)
-	raw, err := dispatcher.signCommand(dep, *definition, archive, json.RawMessage(`{"workloads":{},"environment_id":"canonical"}`), "kubernetes", nil, nil, "")
+	raw, err := dispatcher.signCommand(dep, *definition, archive, json.RawMessage(`{"workloads":{},"environment_id":"canonical"}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(t, err)
 	var envelope hmessaging.CommandEnvelope
 	require.NoError(t, json.Unmarshal(raw, &envelope))
@@ -62,7 +62,7 @@ func TestPipelineCommandBindsCanonicalBundleAndRecipe(t *testing.T) {
 	require.NotContains(t, steps[0], "phase", "private Runner wire rejects product-only step phase")
 	definition, err = model.ResolvePipeline(nil, model.DeploymentModeDeploy)
 	require.NoError(t, err)
-	raw, err = dispatcher.signCommand(dep, *definition, archive, json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	raw, err = dispatcher.signCommand(dep, *definition, archive, json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(raw, &envelope))
 	require.NoError(t, json.Unmarshal(envelope.Payload, &signed))
@@ -80,11 +80,11 @@ func TestPublishedPipelineProducerDeclaresCapabilitiesRequiredByImporter(t *test
 	require.NoError(t, err)
 	dispatcher := PipelineDispatcher{Server: &Server{RunnerTokenSalt: "fixture-salt"}, Key: private}
 	dep := &model.DeploymentSummary{Id: uuid.New(), OrgId: "org", RunnerId: "site", DeploymentEnvUuid: uuid.New()}
-	_, err = dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	_, err = dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.ErrorContains(t, err, "not qualified", "a persisted recipe cannot dispatch without explicit negotiated authority")
 	_, err = pipelineForRunner(recipeRunner(t, "pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local"), model.DeploymentModeDeployPlan, definition)
 	require.NoError(t, err)
-	raw, err := dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", &pipelinePlanBase{BaseDeploymentID: uuid.Nil.String()}, nil, "")
+	raw, err := dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", &pipelinePlanBase{BaseDeploymentID: uuid.Nil.String()}, nil, "", nil)
 	require.NoError(t, err)
 	var envelope hmessaging.CommandEnvelope
 	require.NoError(t, json.Unmarshal(raw, &envelope))
@@ -109,7 +109,7 @@ func TestNativeObservationCommandCannotCarryDeploymentPipelineEffects(t *testing
 	dispatcher := PipelineDispatcher{Server: &Server{RunnerTokenSalt: "test"}, Key: key, MetadataKey: "must-not-enter-observation", ToolsDigest: "qualified-tools"}
 	dep := &model.DeploymentSummary{Id: uuid.New(), OrgId: "org", RunnerId: "site", DeploymentEnvUuid: uuid.New(), Mode: model.DeploymentModeObservation}
 	definition := model.PipelineDefinition{Strategy: "observation", Steps: []model.PipelineStep{}, RequiredCapabilities: []string{"environment-observation/v1"}}
-	encoded, err := dispatcher.signCommand(dep, definition, []byte("immutable baseline archive"), json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	encoded, err := dispatcher.signCommand(dep, definition, []byte("immutable baseline archive"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(t, err)
 	var envelope hmessaging.CommandEnvelope
 	require.NoError(t, json.Unmarshal(encoded, &envelope))
@@ -199,4 +199,41 @@ func TestPipelineDispatcherRequiresDigestOnlyForConfiguredLegacyAdapter(t *testi
 			require.Error(t, err)
 		}
 	}
+}
+
+func TestStateGuardTravelsAsTheSignedFactInsteadOfAStep(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	dispatcher := PipelineDispatcher{Server: &Server{RunnerTokenSalt: "test-only-salt"}, Key: private}
+	dep := &model.DeploymentSummary{Id: uuid.New(), OrgId: "org", RunnerId: "site", DeploymentEnvUuid: uuid.New()}
+	sign := func(selection *model.PipelineSelection, guard *pipelineStateGuard) (map[string]json.RawMessage, error) {
+		definition, err := model.ResolvePipeline(selection, model.DeploymentModeDeploy)
+		require.NoError(t, err)
+		raw, err := dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", guard)
+		if err != nil {
+			return nil, err
+		}
+		var envelope hmessaging.CommandEnvelope
+		require.NoError(t, json.Unmarshal(raw, &envelope))
+		var signed struct {
+			Payload json.RawMessage `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal(envelope.Payload, &signed))
+		var fields map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(signed.Payload, &fields))
+		return fields, nil
+	}
+	guard := &pipelineStateGuard{StepID: model.StateGuardTool, RecordedResources: true}
+
+	fields, err := sign(model.DefaultPipeline(true), guard)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"step_id":"state-guard","recorded_resources":true}`, string(fields["state_guard"]))
+	require.JSONEq(t, `[]`, string(fields["steps"]), "an agent refuses a step that is no installed tool")
+	fields, err = sign(model.DefaultPipeline(false), nil)
+	require.NoError(t, err)
+	require.NotContains(t, fields, "state_guard", "a Runner without the state guard refuses the unknown field")
+	_, err = sign(model.DefaultPipeline(true), nil)
+	require.ErrorContains(t, err, "travel together")
+	_, err = sign(model.DefaultPipeline(false), guard)
+	require.ErrorContains(t, err, "travel together")
 }

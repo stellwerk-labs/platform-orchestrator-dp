@@ -59,7 +59,7 @@ func nativeExecutionTarget(org, runnerID string, runner cp.Runner, mode model.De
 		return target, nil
 	}
 	if definition == nil {
-		definition, err = model.ResolvePipeline(nil, mode)
+		definition, err = model.ResolvePipeline(model.DefaultPipeline(stateGuardRunner(runner)), mode)
 		if err != nil {
 			return nil, err
 		}
@@ -77,6 +77,9 @@ func nativeExecutionTarget(org, runnerID string, runner cp.Runner, mode model.De
 
 func qualifyNativeTools(definition *model.PipelineDefinition, tools []cp.RunnerExecutionTool, available []string) error {
 	for _, step := range definition.Steps {
+		if step.ToolID == model.StateGuardTool {
+			continue // built into the agent, not an installed tool
+		}
 		index := slices.IndexFunc(tools, func(tool cp.RunnerExecutionTool) bool { return tool.Id == step.ToolID })
 		if index < 0 {
 			return model.NewErrConflict("selected native task is not installed")
@@ -96,6 +99,16 @@ func qualifyNativeTools(definition *model.PipelineDefinition, tools []cp.RunnerE
 		}
 	}
 	return nil
+}
+
+// stateGuardRunner reports whether a Runner runs the built-in state guard: only
+// a native agent that announces the capability does.
+func stateGuardRunner(runner cp.Runner) bool {
+	if kind, _ := runner.RunnerConfiguration.Discriminator(); kind != string(cp.RunnerTypeNativeAgent) {
+		return false
+	}
+	config, err := runner.RunnerConfiguration.AsNativeAgentRunnerConfiguration()
+	return err == nil && config.Capabilities != nil && slices.Contains(*config.Capabilities, model.StateGuardCapability)
 }
 
 // Only Core-created Native-first realms may start a fresh Native execution.

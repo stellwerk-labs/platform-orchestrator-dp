@@ -33,7 +33,7 @@ func TestNativeCommandBindsFrozenTargetWithoutLegacyCapability(t *testing.T) {
 	dispatcher := PipelineDispatcher{Server: &Server{}, Key: key, ToolsDigest: "must-not-enter-native", MetadataKey: "must-not-enter-native"}
 	definition, err := model.ResolvePipeline(nil, model.DeploymentModeDeploy)
 	require.NoError(t, err)
-	raw, err := dispatcher.signCommand(dep, *definition, []byte("frozen fixture bundle"), json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	raw, err := dispatcher.signCommand(dep, *definition, []byte("frozen fixture bundle"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(t, err)
 	payload, err := model.FrozenPipelinePayload(raw, dep)
 	require.NoError(t, err)
@@ -95,10 +95,10 @@ func TestNativeCommandBindsFrozenTargetWithoutLegacyCapability(t *testing.T) {
 	local.StateBackendType = "local"
 	owner := *dep
 	owner.NativeTarget = &local
-	_, err = dispatcher.signCommand(&owner, *definition, []byte("fixture"), json.RawMessage(`{}`), "local", nil, nil, "")
+	_, err = dispatcher.signCommand(&owner, *definition, []byte("fixture"), json.RawMessage(`{}`), "local", nil, nil, "", nil)
 	require.Error(t, err)
 	dispatcher.NativeLimits = &model.PipelineExecutionLimits{PlanSeconds: 1, ApplySeconds: 1, TaskSeconds: 14401}
-	_, err = dispatcher.signCommand(dep, *definition, []byte("fixture"), json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	_, err = dispatcher.signCommand(dep, *definition, []byte("fixture"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.ErrorContains(t, err, "execution limits")
 }
 
@@ -109,7 +109,7 @@ func TestLegacyPipelinePayloadMatchesOriginalWire(t *testing.T) {
 	dep := &model.DeploymentSummary{Id: uuid.MustParse("11111111-1111-4111-8111-111111111111"), OrgId: "org", RunnerId: "site", DeploymentEnvUuid: uuid.MustParse("22222222-2222-4222-8222-222222222222"), Mode: model.DeploymentModeDeploy}
 	definition, err := model.ResolvePipeline(nil, dep.Mode)
 	require.NoError(t, err)
-	raw, err := dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	raw, err := dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(t, err)
 	var envelope hmessaging.CommandEnvelope
 	require.NoError(t, json.Unmarshal(raw, &envelope))
@@ -140,7 +140,7 @@ func TestNativeObservationProducerMatchesFrozenAuthority(t *testing.T) {
 	dep := &model.DeploymentSummary{NativeTarget: target, Id: uuid.New(), OrgId: "org", RunnerId: "site", DeploymentEnvUuid: uuid.New(), Mode: model.DeploymentModeObservation}
 	dispatcher := PipelineDispatcher{Server: &Server{}, Key: key}
 	definition := model.PipelineDefinition{Strategy: nativeObservationStrategy, Steps: []model.PipelineStep{}, RequiredCapabilities: []string{"environment-observation/v1"}}
-	raw, err := dispatcher.signCommand(dep, definition, []byte("immutable observation archive"), json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	raw, err := dispatcher.signCommand(dep, definition, []byte("immutable observation archive"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(t, err)
 	payload, err := model.FrozenPipelinePayload(raw, dep)
 	require.NoError(t, err)

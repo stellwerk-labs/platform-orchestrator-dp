@@ -67,7 +67,7 @@ func nativeControlFixture(t *testing.T) (*queueFixture, *model.DeploymentSummary
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	dispatcher := &PipelineDispatcher{Server: f.server, Key: key}
-	frozen, err := dispatcher.signCommand(dep, *definition, []byte("private frozen source"), json.RawMessage(`{"workloads":{}}`), "kubernetes", nil, nil, "")
+	frozen, err := dispatcher.signCommand(dep, *definition, []byte("private frozen source"), json.RawMessage(`{"workloads":{}}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(t, err)
 	f.exec(`UPDATE deployment_pipeline_runs SET command=$2 WHERE deployment_id=$1`, dep.Id, frozen)
 	f.server.PipelineDispatcher = dispatcher

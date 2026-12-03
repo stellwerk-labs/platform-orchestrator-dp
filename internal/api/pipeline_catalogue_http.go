@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
@@ -28,15 +29,15 @@ func (s *Server) ListDeploymentPipelines(ctx context.Context, request ListDeploy
 	if err != nil {
 		return nil, pipelineHTTPError(err)
 	}
-	definitions, defaultID, err := pipelineCatalogueDefinitions(choices)
+	runner, err := s.pipelineCatalogueRunner(ctx, request, env)
+	if err != nil {
+		return nil, err
+	}
+	definitions, defaultID, err := pipelineCatalogueDefinitions(choices, runner)
 	if err != nil {
 		return nil, pipelineHTTPError(err)
 	}
 	costEnabled, err := s.catalogueCostEnabled(ctx, definitions)
-	if err != nil {
-		return nil, err
-	}
-	runner, err := s.pipelineCatalogueRunner(ctx, request, env)
 	if err != nil {
 		return nil, err
 	}
@@ -87,11 +88,11 @@ func (s *Server) pipelineCatalogueRunner(ctx context.Context, request ListDeploy
 	return response.JSON200, nil
 }
 
-func pipelineCatalogueDefinitions(choices *publication.PipelineChoices) ([]model.PipelineDefinition, string, error) {
+func pipelineCatalogueDefinitions(choices *publication.PipelineChoices, runner *cp.Runner) ([]model.PipelineDefinition, string, error) {
 	definitions := []model.PipelineDefinition{}
 	defaultID := model.PipelineDefault
 	if choices == nil || !choices.Policy.Enabled {
-		definitions = model.PipelineDefinitions()
+		definitions = builtinPipelineDefinitions(runner)
 	} else if choices.EffectiveDefault != nil && choices.EffectiveDefault.VersionId != nil {
 		defaultID = choices.EffectiveDefault.VersionId.String()
 	} else if choices.Policy.DefaultVersionId != nil {
@@ -107,6 +108,14 @@ func pipelineCatalogueDefinitions(choices *publication.PipelineChoices) ([]model
 		}
 	}
 	return definitions, defaultID, nil
+}
+
+// builtinPipelineDefinitions lists one default: the version this Runner gets.
+func builtinPipelineDefinitions(runner *cp.Runner) []model.PipelineDefinition {
+	current := model.DefaultPipeline(runner != nil && stateGuardRunner(*runner))
+	return slices.DeleteFunc(model.PipelineDefinitions(), func(definition model.PipelineDefinition) bool {
+		return definition.ID == current.ID && definition.Version != current.Version
+	})
 }
 
 func pipelineCatalogueItem(definition model.PipelineDefinition, runner *cp.Runner, costEnabled bool) (DeploymentPipelineCatalogueItem, error) {
