@@ -129,7 +129,9 @@ job_runner_retirement_irreversible`. A body may change `enabled`,
 `job_runner_deployments` counts the job Runner Deployments that may still run:
 executing, or failed while their Runner job is still reserved, as a watchdog
 failure leaves them, unless a committed hand-over attested that their Runner
-stopped. `acknowledge-outcome` clears one that still counts; see
+stopped. `GET` lists them in `job_runner_deployment_list`, at most 1000 with a
+`truncated` flag, from the same snapshot as the count; `PUT` and the internal
+read leave the list out. `acknowledge-outcome` clears one that still counts; see
 `docs/environment-hand-over.md`. Schema 58's down migration refuses while job Runners are retired.
 Once retired, every new Deployment on a job Runner is refused with `409
 job_runner_retired`, under the same row lock as maintenance: a queued request

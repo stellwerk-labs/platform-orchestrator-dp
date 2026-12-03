@@ -20,8 +20,10 @@ reserved, unless a committed hand-over attested that their Runner stopped. Wait
 for 0 before uninstalling job Runner workloads. Failed job Runner Deployments on
 Environments that were never handed over, job Runner observations and old
 attempts that migration 38 kept can keep it above 0; acknowledge their outcome
-(`acknowledge-outcome`) once their Runner has stopped. No endpoint lists them;
-the hand-over guide has a database query. The hand-over keeps working. See
+(`acknowledge-outcome`) once their Runner has stopped. `GET
+/platform-settings/deployments` lists them, and why each one counts, in
+`job_runner_deployment_list` (at most 1000, with a `truncated` flag); `PUT` and
+the internal read leave it out. The hand-over keeps working. See
 `docs/environment-hand-over.md`.
 
 Migration 58 adds the switch. Its down migration refuses while job Runners are

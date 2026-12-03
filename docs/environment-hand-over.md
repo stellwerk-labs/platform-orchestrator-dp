@@ -249,6 +249,28 @@ From then on, every Runner type except `native-agent` is retired:
   reserved because a watchdog failure is no proof that the Runner stopped. A
   Deployment attested in a committed hand-over no longer counts. Wait until it
   is 0 before you uninstall job Runner workloads.
+- `job_runner_deployment_list` in the same `GET` answer lists the counted
+  Deployments, read in the same snapshot as the count. It holds at most 1000,
+  ordered by organization, project, Environment and creation time;
+  `truncated: true` says that more count than are listed, and those appear as
+  you clear the listed ones. `reason` is `executing` (wait until it finishes)
+  or `runner_job_reserved` (it failed while its Runner job is still reserved).
+  These two fields of an answer show one such Deployment:
+
+  ```json
+  {
+    "job_runner_deployments": 1,
+    "job_runner_deployment_list": {
+      "deployments": [
+        {"org_id": "acme", "project_id": "shop", "env_id": "production",
+         "deployment_id": "0b7c9a52-4f1e-4d2a-9c43-5f0e8d6a1b27",
+         "runner_id": "legacy-pool", "mode": "deploy",
+         "reason": "runner_job_reserved", "created_at": "2026-11-30T09:12:00Z"}
+      ],
+      "truncated": false
+    }
+  }
+  ```
 - What can keep the count above 0: failed job Runner Deployments on
   Environments that were never handed over, including Environments whose
   deletion waits on them; failed job Runner observations, which a hand-over
@@ -256,18 +278,11 @@ From then on, every Runner type except `native-agent` is retired:
   such a Runner job has stopped and its dispatch window has closed, acknowledge
   its outcome with `POST
   /internal/orgs/{orgId}/deployments/{deploymentId}/actions/acknowledge-outcome`
-  (see `runner-dispatch-recovery.md`); that releases its reservation. No API
-  lists the counted Deployments; this read-only query in the Data Plane's
-  database does:
-
-  ```sql
-  SELECT e.org_id, e.project_id, e.env_id, d.id, d.mode, d.status
-  FROM deployments d JOIN deployment_environments e ON e.id = d.de_id
-  WHERE d.native_target IS NULL AND (d.status = 'executing' OR EXISTS (
-    SELECT 1 FROM runner_job_reservations r WHERE r.deployment_id = d.id AND r.released_at IS NULL
-      AND NOT EXISTS (SELECT 1 FROM state_custody_handoffs h WHERE h.environment_id = d.de_id
-        AND h.state = 'committed' AND h.attested_deployment_ids @> jsonb_build_array(d.id::text))));
-  ```
+  (see `runner-dispatch-recovery.md`); that releases its reservation. While its
+  Environment is neither being deleted nor handed over yet, a failed `deploy`,
+  `rollback` or `destroy` also stops counting once a hand-over of that
+  Environment with `attest_legacy_writers_stopped` is committed; every other
+  mode, such as `observation`, needs the acknowledgement.
 - The hand-over keeps working, so an Environment you missed can still be
   handed over afterwards.
 
