@@ -19,7 +19,10 @@ when following Pipeline documentation.
 Upgrading alone does not activate Native execution or change existing deployment
 behavior. On an explicitly enabled Pipeline installation, the built-in **Apply**
 default runs Apply directly, with no additional Plan, approval, pre-deployment or
-post-deployment steps. Planning remains an explicit action or part of a selected
+post-deployment steps. A native agent that announces `state.guard.v1` gets one
+step more, the [state guard](docs/state-guard.md): it holds a Deployment for a
+human approval only when the agent finds an empty state for an Environment that
+has resources. Planning remains an explicit action or part of a selected
 recipe. Publishing a recipe alone does not change any default; an authorized
 operator must select it or update deployment-use policy.
 

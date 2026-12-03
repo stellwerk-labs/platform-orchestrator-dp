@@ -50,10 +50,10 @@ Control Plane's `environment-custody-handoff.md`).
 
 ## Check the state before handing over
 
-Nothing notices empty state on the first Native Deployment. Core accepts it
-without a predecessor, and an agent that finds no state creates every resource
-again and leaves the existing ones and their state behind. Two ways lead there,
-and neither check above catches them:
+Core accepts the first Native Deployment without a predecessor, and an agent
+that finds no state creates every resource again and leaves the existing ones
+and their state behind. Two ways lead there, and neither check above catches
+them:
 
 - The agent reaches other storage than the job Runner did. The state
   configuration digest covers the Kubernetes namespace, or the bucket and path
@@ -69,6 +69,12 @@ Environment's state is there and current: in Kubernetes the secret
 `<path prefix>/<environment uuid>/default.tfstate`, in Azure
 `<path prefix>/<environment uuid>/terraform.tfstate`. Its resources must be
 those of the job Runner's last successful Deployment.
+
+The [state guard](state-guard.md) is the safety net behind this check. When the
+target agent announces `state.guard.v1`, a Deployment that finds an empty state
+although the job Runner's last successful Deployment had resources holds for a
+human approval instead of applying. An agent without the capability has no such
+net, so announce it before the hand-over.
 
 ## Answers
 
