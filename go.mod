@@ -38,7 +38,7 @@ require (
 	github.com/stellwerk-labs/golib/hstandardoutbox v1.1.1
 	github.com/stellwerk-labs/golib/htelemetry v1.1.2-0.20261123084530-ff4e1d13b358
 	github.com/stellwerk-labs/golib/hvaultapi v1.0.0
-	github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3 v3.0.0-20261123090116-6b133551f03f
+	github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3 v3.0.0-20261203113520-ec70c271bc00
 	github.com/stellwerk-labs/platform-orchestrator-dp/shared/v3 v3.0.0-20261123085950-e31b51422403
 	github.com/stellwerk-labs/platform-orchestrator-graph v1.0.0
 	github.com/stellwerk-labs/platform-orchestrator-iam/shared v1.4.0

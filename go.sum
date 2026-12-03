@@ -478,8 +478,8 @@ github.com/stellwerk-labs/golib/htelemetry v1.1.2-0.20261123084530-ff4e1d13b358 
 github.com/stellwerk-labs/golib/htelemetry v1.1.2-0.20261123084530-ff4e1d13b358/go.mod h1:VRZt2laQhc43IuyqJpgiLGMMKeNaGCAEK6BhQmuichs=
 github.com/stellwerk-labs/golib/hvaultapi v1.0.0 h1:OFNEUnh1mmYdcFHA9xTG1RxZTKkFJ/FoEeSe2xDmqyA=
 github.com/stellwerk-labs/golib/hvaultapi v1.0.0/go.mod h1:AFoiZcR87zfbsuBR/j4qcxVUcb/qW1d4PtsDwl/9Bec=
-github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3 v3.0.0-20261123090116-6b133551f03f h1:hLPW3k56nLI5YJDM5nSVvpZeoaVFryKNAi/Mh13TdOA=
-github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3 v3.0.0-20261123090116-6b133551f03f/go.mod h1:ZuQmdDja9Ys8c47E3Z44h6oahvXl39UZMRjY0VGw4ww=
+github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3 v3.0.0-20261203113520-ec70c271bc00 h1:TZbs+oLWU39HrVsZZ1RY8Slqhl3iJ0vnJIM/WnUJFQY=
+github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3 v3.0.0-20261203113520-ec70c271bc00/go.mod h1:ZuQmdDja9Ys8c47E3Z44h6oahvXl39UZMRjY0VGw4ww=
 github.com/stellwerk-labs/platform-orchestrator-dp/shared/v3 v3.0.0-20261123085950-e31b51422403 h1:PdCVmrsIX/nc6Xb+6CneNWUBXGEmE+zu18futuimSJQ=
 github.com/stellwerk-labs/platform-orchestrator-dp/shared/v3 v3.0.0-20261123085950-e31b51422403/go.mod h1:5M2+O2LCz3uXN4OsXVluxDtIzxaJhai8QvPrquKU9IY=
 github.com/stellwerk-labs/platform-orchestrator-graph v1.0.0 h1:qnSfL9UnxcZwmOPcY3BTafWaT9xSA458b4R1U8PDxds=
