@@ -223,6 +223,11 @@ func (s *Server) handoffRequest(ctx context.Context, org string, env cp.Environm
 			unqualified("the target Runner is not a Native Runner")
 		default:
 			h.NativeTarget, h.HandoffID = *native, custodyHandoffID(org, env.Uuid, native.RunnerUuid)
+			if !runsStateGuard(*target) {
+				blockers = append(blockers, model.NewErrCodedConflict(model.CodeHandoffTargetWithoutStateGuard, fmt.Sprintf(
+					"the target agent does not announce %s: add it to the agent's capabilities with a catalogue update, publish the catalogue to its registration, then hand over",
+					model.StateGuardCapability)))
+			}
 		}
 	}
 	var from *cp.Runner

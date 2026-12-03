@@ -407,7 +407,7 @@ func TestNativeProducerPlanAndNoEffectAdvanceKnowledgeWithoutReplacingCustody(t 
 	require.NoError(t, err)
 	definition, err := model.ResolvePipeline(nil, model.DeploymentModeDeploy)
 	require.NoError(t, err)
-	raw, err := (&PipelineDispatcher{Server: f.server, Key: key}).signCommand(stored, *definition, []byte("owned no-effect projection fixture"), json.RawMessage(`{}`), "s3", nil, nil, "")
+	raw, err := (&PipelineDispatcher{Server: f.server, Key: key}).signCommand(stored, *definition, []byte("owned no-effect projection fixture"), json.RawMessage(`{}`), "s3", nil, nil, "", nil)
 	require.NoError(t, err)
 	payload, err := model.FrozenPipelinePayload(raw, stored)
 	require.NoError(t, err)

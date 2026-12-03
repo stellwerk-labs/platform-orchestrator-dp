@@ -86,6 +86,15 @@ type pipelineCommand struct {
 	Steps                []pipelineCommandStep              `json:"steps"`
 	Approval             model.PipelineApproval             `json:"approval"`
 	ToolsDigest          string                             `json:"tools_digest"`
+	StateGuard           *pipelineStateGuard                `json:"state_guard,omitempty"`
+}
+
+// pipelineStateGuard carries the built-in state guard step to the agent with
+// the Data Plane's fact. The step is not an installed tool, so it never
+// appears in the command's steps.
+type pipelineStateGuard struct {
+	StepID            string `json:"step_id"`
+	RecordedResources bool   `json:"recorded_resources"`
 }
 
 type pipelinePlanBase struct {
@@ -342,12 +351,16 @@ func (p *PipelineDispatcher) buildCommand(ctx context.Context, tx model.Tx, dep 
 	if err != nil {
 		return nil, err
 	}
+	recorded, err := recordedStateResources(ctx, tx, dep, definition)
+	if err != nil {
+		return nil, err
+	}
 	if source != nil {
 		original, err := loadSavedPlanCommand(ctx, tx, p.Server.Database, dep, source)
 		if err != nil {
 			return nil, err
 		}
-		return p.signCommand(dep, definition, original.Request.Bundle, original.Request.Manifest, backend, nil, source, logsRecipient)
+		return p.signCommand(dep, definition, original.Request.Bundle, original.Request.Manifest, backend, nil, source, logsRecipient, recorded)
 	}
 	archive, err := bundles.Build(ctx, p.Server.Database, p.Server.ControlPlaneClient, dep.OrgId, dep.Id, p.Server.DeploymentAdmissions.ExecutionCatalogueClient())
 	if err != nil {
@@ -369,7 +382,17 @@ func (p *PipelineDispatcher) buildCommand(ctx context.Context, tx model.Tx, dep 
 	if err != nil {
 		return nil, err
 	}
-	return p.signCommand(dep, definition, archive.Bytes(), taskManifest, backend, base, source, logsRecipient)
+	return p.signCommand(dep, definition, archive.Bytes(), taskManifest, backend, base, source, logsRecipient, recorded)
+}
+
+// recordedStateResources is the state guard's fact, read only for a
+// definition whose guard holds this execution.
+func recordedStateResources(ctx context.Context, tx model.Tx, dep *model.DeploymentSummary, definition model.PipelineDefinition) (*bool, error) {
+	if _, holds := model.StateGuardHolds(definition); !holds {
+		return nil, nil
+	}
+	recorded, err := model.RecordedStateResources(ctx, tx, dep.DeploymentEnvUuid, dep.Id)
+	return &recorded, err
 }
 
 func loadSavedPlanCommand(ctx context.Context, tx model.Tx, database model.Databaser, dep *model.DeploymentSummary, source *pipelineSourcePlan) (*pipelineCommand, error) {
@@ -418,16 +441,24 @@ type pipelineCommandStep struct {
 }
 
 func wirePipelineSteps(steps []model.PipelineStep) []pipelineCommandStep {
-	result := make([]pipelineCommandStep, len(steps))
-	for i, step := range steps {
-		result[i] = pipelineCommandStep{ID: step.ID, ToolID: step.ToolID, Parameters: step.Parameters}
+	result := make([]pipelineCommandStep, 0, len(steps))
+	for _, step := range steps {
+		if step.ToolID != model.StateGuardTool {
+			result = append(result, pipelineCommandStep{ID: step.ID, ToolID: step.ToolID, Parameters: step.Parameters})
+		}
 	}
 	return result
 }
 
-func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definition model.PipelineDefinition, archive []byte, taskManifest json.RawMessage, backend string, base *pipelinePlanBase, source *pipelineSourcePlan, logsRecipient string) ([]byte, error) {
+func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definition model.PipelineDefinition, archive []byte, taskManifest json.RawMessage, backend string, base *pipelinePlanBase, source *pipelineSourcePlan, logsRecipient string, recorded *bool) ([]byte, error) {
 	if definition.PipelineID != "" && !slices.Contains(definition.RequiredCapabilities, "pipeline.recipe.v1") {
 		return nil, model.NewErrBadRequest("published pipeline capability requirements are not qualified")
+	}
+	var guard *pipelineStateGuard
+	if step, holds := model.StateGuardHolds(definition); holds != (recorded != nil) {
+		return nil, errors.New("a holding state guard step needs the recorded-resources fact, and only such a step")
+	} else if holds {
+		guard = &pipelineStateGuard{StepID: step.ID, RecordedResources: *recorded}
 	}
 	if definition.Cost != nil && definition.Cost.Enabled && definition.Cost.PolicyRevision < 1 {
 		return nil, model.NewErrConflict("cost estimation activation policy is not frozen")
@@ -442,7 +473,7 @@ func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definitio
 	if definition.Strategy == model.PipelinePlan {
 		mode = "plan_only"
 	}
-	if definition.Strategy == "destroy" {
+	if definition.Strategy == model.PipelineDestroy {
 		mode = "destroy"
 	}
 	version, tools, metadata, token, runnerUUID, route := model.PipelineProtocol, p.ToolsDigest, p.MetadataKey, "", "", dep.RunnerId
@@ -472,6 +503,7 @@ func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definitio
 		Steps:                wirePipelineSteps(definition.Steps),
 		ToolsDigest:          tools,
 		RequiredCapabilities: definition.RequiredCapabilities,
+		StateGuard:           guard,
 		Request: pipelineExecutionRequest{
 			ID:                        dep.Id.String(),
 			OrgID:                     dep.OrgId,

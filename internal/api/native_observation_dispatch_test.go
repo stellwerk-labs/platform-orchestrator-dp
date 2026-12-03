@@ -21,7 +21,7 @@ func TestFrozenNativeObservationRejectsCustomerPipelineAuthority(t *testing.T) {
 	dep := &model.DeploymentSummary{Id: uuid.New(), OrgId: "org", RunnerId: target.RunnerId,
 		DeploymentEnvUuid: uuid.New(), Mode: model.DeploymentModeObservation, NativeTarget: target}
 	definition := model.PipelineDefinition{Strategy: nativeObservationStrategy, RequiredCapabilities: []string{"environment-observation/v1"}}
-	raw, err := dispatcher.signCommand(dep, definition, []byte("retained baseline"), json.RawMessage(`{}`), string(target.StateBackendType), nil, nil, "")
+	raw, err := dispatcher.signCommand(dep, definition, []byte("retained baseline"), json.RawMessage(`{}`), string(target.StateBackendType), nil, nil, "", nil)
 	require.NoError(t, err)
 	require.NoError(t, validateFrozenObservationCommand(raw, dep))
 	for _, trial := range []struct {

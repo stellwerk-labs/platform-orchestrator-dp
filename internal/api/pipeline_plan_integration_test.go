@@ -43,7 +43,7 @@ func completeNativePlan(t *testing.T, f *queueFixture, id uuid.UUID) {
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	dispatcher := PipelineDispatcher{Server: f.server, Key: private}
-	frozen, err := dispatcher.signCommand(original, run.Definition, []byte("frozen source"), json.RawMessage(`{"workloads":{}}`), backend, base, nil, "")
+	frozen, err := dispatcher.signCommand(original, run.Definition, []byte("frozen source"), json.RawMessage(`{"workloads":{}}`), backend, base, nil, "", nil)
 	require.NoError(t, err)
 	f.exec(`UPDATE deployment_pipeline_runs SET command=$2 WHERE deployment_id=$1`, id, frozen)
 	f.complete(id, model.DeploymentStatusSucceeded)
@@ -77,7 +77,7 @@ func TestPipelineSavedApplySingleUseAndAcceptedRecovery(t *testing.T) {
 	require.NoError(t, err)
 	definition, err := model.ResolvePipeline(nil, model.DeploymentModeDeployPlan)
 	require.NoError(t, err)
-	frozen, err := dispatcher.signCommand(original, *definition, []byte("opaque frozen closure"), json.RawMessage(`{"workloads":{}}`), "kubernetes", &pipelinePlanBase{BaseDeploymentID: uuid.Nil.String()}, nil, "")
+	frozen, err := dispatcher.signCommand(original, *definition, []byte("opaque frozen closure"), json.RawMessage(`{"workloads":{}}`), "kubernetes", &pipelinePlanBase{BaseDeploymentID: uuid.Nil.String()}, nil, "", nil)
 	require.NoError(t, err)
 	f.exec(`UPDATE deployment_pipeline_runs SET command=$2 WHERE deployment_id=$1`, plan.Id, frozen)
 

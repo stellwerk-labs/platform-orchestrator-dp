@@ -35,6 +35,8 @@ type handoffCore struct {
 	refuseWith string
 	loseAnswer bool
 	targetGone bool
+	// targetSilent serves the target agent without the state guard capability.
+	targetSilent bool
 	// unavailable answers the next request with 503 and records nothing.
 	unavailable bool
 	// forbidden lists actors without runner_write, refused before a fresh commit.
@@ -60,11 +62,14 @@ func (c *handoffCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (c *handoffCore) runner(w http.ResponseWriter, r *http.Request, id string) {
 	var runner cp.Runner
 	c.mu.Lock()
-	gone := c.targetGone
+	gone, silent := c.targetGone, c.targetSilent
 	c.mu.Unlock()
 	switch {
 	case id == "native_pool" && !gone:
 		runner = qualifiedNativeRunner(c.t)
+		if !silent {
+			runner = withStateGuard(c.t, runner)
+		}
 		runner.OrgId = queueOrg
 	case id == queueRunner:
 		// The queue fixture's job Runner, with the registration UUID Core issues.
@@ -477,6 +482,9 @@ func TestHandOverEnvironmentRunnerRefusesBeforeAskingCore(t *testing.T) {
 	f.requireError(f.handOver(handoffBody(map[string]any{"reason": " "}), f.actor), http.StatusBadRequest, "HTTP-400")
 	require.Equal(t, []string{model.CodeHandoffTargetUnqualified}, decodeHandoffRefusal(t, f.handOver(handoffBody(map[string]any{"runner_id": queueRunner}), f.actor)))
 	require.Equal(t, []string{model.CodeHandoffTargetUnqualified}, decodeHandoffRefusal(t, f.handOver(handoffBody(map[string]any{"runner_id": "missing"}), f.actor)))
+	core.set(func(c *handoffCore) { c.targetSilent = true })
+	require.Equal(t, []string{model.CodeHandoffTargetWithoutStateGuard}, decodeHandoffRefusal(t, f.handOver(handoffBody(map[string]any{"dry_run": true}), f.actor)))
+	require.Equal(t, []string{model.CodeHandoffTargetWithoutStateGuard}, decodeHandoffRefusal(t, f.handOver(handoffBody(nil), f.actor)))
 	require.Empty(t, core.calls())
 	require.Empty(t, f.handoffState())
 }

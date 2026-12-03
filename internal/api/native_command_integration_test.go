@@ -67,7 +67,7 @@ func TestNativeSavedSourceDecoderKeepsSourceAndCaptureAuthority(t *testing.T) {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	dispatcher := PipelineDispatcher{Server: f.server, Key: key}
-	raw, err := dispatcher.signCommand(source.Deployment, source.Run.Definition, []byte("scope-only retained fixture"), json.RawMessage(`{}`), source.Backend, &pipelinePlanBase{BaseDeploymentID: source.Capture.BaseDeploymentID.String()}, nil, "")
+	raw, err := dispatcher.signCommand(source.Deployment, source.Run.Definition, []byte("scope-only retained fixture"), json.RawMessage(`{}`), source.Backend, &pipelinePlanBase{BaseDeploymentID: source.Capture.BaseDeploymentID.String()}, nil, "", nil)
 	require.NoError(t, err)
 	_, err = tx.ExecContext(f.ctx, `UPDATE deployment_pipeline_runs SET command=$2 WHERE deployment_id=$1`, plan.Id, raw)
 	require.NoError(t, err)

@@ -52,7 +52,7 @@ func TestCanonicalPipelineProgressAndFrozenCommand(t *testing.T) {
 	require.NoError(t, err)
 	server := &Server{Database: store, RunnerTokenSalt: "owned-canonical-fixture"}
 	dispatcher := PipelineDispatcher{Server: server, Key: key}
-	frozen, err := dispatcher.signCommand(dep, *definition, []byte("original accepted closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	frozen, err := dispatcher.signCommand(dep, *definition, []byte("original accepted closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(t, err)
 	_, err = tx.ExecContext(ctx, `UPDATE deployment_dispatch_budgets SET first_attempt_at=now(),deadline=now()+interval '24 hours' WHERE deployment_id=$1`, dep.Id)
 	require.NoError(t, err)

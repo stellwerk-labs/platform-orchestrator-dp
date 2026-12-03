@@ -229,3 +229,11 @@ Core polls `/internal/installation-maintenance` every two seconds through `readM
 ## 2026-12-03: A schema check needs an item to check
 
 Validating an API answer against its published schema catches renamed fields and wrong enum values only for the items that are present. Assert that the list holds an item before relying on the schema check, and pin enum values that the fixture cannot reach (here `runner_job_reserved`) in a cheaper test with literal values.
+
+## 2026-12-03: A mutation that does not compile is no kill
+
+Replacing a condition with `false` often leaves a variable unused, and the "failing" test run is a build failure. Check the test output for a test failure, or mutate to `cond && false`, which keeps every variable in use.
+
+## 2026-12-03: `init` on the Kubernetes backend creates an empty state
+
+Initializing the Kubernetes backend creates the `tfstate-default-<suffix>` secret with an empty state when none exists. A check that only initializes and reads therefore leaves a secret behind; assert the resources in the state, not the secret's absence.

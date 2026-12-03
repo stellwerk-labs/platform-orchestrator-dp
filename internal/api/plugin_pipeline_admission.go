@@ -48,6 +48,11 @@ func (s *Server) resolveExternalPipeline(ctx context.Context, org string, env *c
 	if err != nil {
 		return nil, nil, err
 	}
+	if selection != nil && definition == nil {
+		if definition, err = runnerDefaultPipeline(*runner, mode); err != nil {
+			return nil, nil, err
+		}
+	}
 	target, err := nativeExecutionTarget(org, *env.RunnerId, *runner, mode, definition)
 	if err != nil {
 		return nil, nil, err
@@ -87,12 +92,15 @@ func (a *ExternalDeploymentHTTPAdapter) resolvePipelineAdmission(ctx context.Con
 	attempt := a.OrdinaryAdmissions.NewAttempt(org, *env.ProjectUuid, env.Uuid, actor, mode, "external-pipeline:"+plugin+":"+requestID)
 	return externalPipelineAdmission{Definition: definition, Runner: runner, Attempt: attempt}, nil
 }
+
+// externalPipelineDefinition answers nil for the builtin reference: it names
+// the default pipeline of the Environment's Runner, resolved once that is read.
 func externalPipelineDefinition(choices *p.PipelineChoices, reference p.PipelineReference, mode model.DeploymentMode) (*model.PipelineDefinition, error) {
 	if reference.Builtin != nil {
 		if choices.Policy.Enabled {
 			return nil, model.NewErrConflict("project requires an allowed published pipeline")
 		}
-		return model.ResolvePipeline(nil, mode)
+		return nil, nil
 	}
 	for _, version := range choices.Versions {
 		if version.Id == *reference.VersionId && version.Digest == reference.Digest {

@@ -18,6 +18,8 @@ const (
 	PipelineReviewed          = "reviewed"
 	PipelinePlan              = "plan"
 	PipelineApplySaved        = "apply_saved"
+	PipelineApply             = "apply"
+	PipelineDestroy           = "destroy"
 )
 
 type PipelineSelection struct {
@@ -92,16 +94,30 @@ func PipelineDefinitions() []PipelineDefinition {
 	pre := PipelineStep{ID: "validate-manifest", ToolID: "validate-manifest", Phase: "pre_plan", Parameters: json.RawMessage(`{}`)}
 	check := PipelineStep{ID: "resource-policy", ToolID: "resource-policy", Phase: "plan_check", Parameters: json.RawMessage(`{}`)}
 	post := PipelineStep{ID: "bootstrap-lost-ack", ToolID: "bootstrap-lost-ack", Phase: "post_apply", Parameters: json.RawMessage(`{}`)}
+	guard := PipelineStep{ID: StateGuardTool, ToolID: StateGuardTool, Phase: "pre_plan", Parameters: json.RawMessage(`{}`)}
 	return []PipelineDefinition{
-		{ID: PipelineDefault, Version: 1, Name: "Apply", Strategy: "apply", Steps: []PipelineStep{}},
+		{ID: PipelineDefault, Version: 1, Name: "Apply", Strategy: PipelineApply, Steps: []PipelineStep{}},
+		{ID: PipelineDefault, Version: guardedDefaultVersion, Name: "Apply", Strategy: PipelineApply, Steps: []PipelineStep{guard}},
 		{ID: PipelineReviewed, Version: 1, Name: "Plan and approval", Strategy: PipelineReviewed, Steps: []PipelineStep{pre, check}},
 		{ID: "reviewed-bootstrap", Version: 1, Name: "Plan, approval and database bootstrap", Strategy: PipelineReviewed, Steps: []PipelineStep{pre, check, post}},
 	}
 }
 
+// guardedDefaultVersion of the built-in default adds the state guard. Runners
+// that cannot run it, and Deployments pinned before it, keep version 1.
+const guardedDefaultVersion = 2
+
+// DefaultPipeline selects the built-in default for a Runner.
+func DefaultPipeline(stateGuard bool) *PipelineSelection {
+	if stateGuard {
+		return &PipelineSelection{ID: PipelineDefault, Version: guardedDefaultVersion}
+	}
+	return &PipelineSelection{ID: PipelineDefault, Version: 1}
+}
+
 func ResolvePipeline(selection *PipelineSelection, mode DeploymentMode) (*PipelineDefinition, error) {
 	if selection == nil {
-		selection = &PipelineSelection{ID: PipelineDefault, Version: 1}
+		selection = DefaultPipeline(false)
 	}
 	if mode == DeploymentModeObservation {
 		return nil, NewErrBadRequest("pipeline Runner does not support observations")
@@ -114,12 +130,12 @@ func ResolvePipeline(selection *PipelineSelection, mode DeploymentMode) (*Pipeli
 			if definition.ID != PipelineDefault {
 				return nil, NewErrBadRequest("manual Plan cannot select an Apply pipeline")
 			}
-			definition.Name, definition.Strategy = "Plan", "plan"
+			definition.Name, definition.Strategy = "Plan", PipelinePlan
 		} else if mode == DeploymentModeDestroy {
 			if definition.ID != PipelineDefault {
 				return nil, NewErrBadRequest("Destroy supports only the default pipeline")
 			}
-			definition.Name, definition.Strategy = "Destroy", "destroy"
+			definition.Name, definition.Strategy = "Destroy", PipelineDestroy
 		}
 		return &definition, nil
 	}

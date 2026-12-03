@@ -391,7 +391,7 @@ func (f noEffectFixture) pipeline() (*model.DeploymentSummary, *PipelineNoEffect
 	dispatcher := PipelineDispatcher{Server: f.server, Key: key}
 	definition, err := model.ResolvePipeline(&model.PipelineSelection{ID: model.PipelineReviewed, Version: 1}, dep.Mode)
 	require.NoError(f.t, err)
-	raw, err := dispatcher.signCommand(dep, *definition, []byte("compiled fixture"), json.RawMessage(`{}`), "kubernetes", nil, nil, "")
+	raw, err := dispatcher.signCommand(dep, *definition, []byte("compiled fixture"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.NoError(f.t, err)
 	var envelope hmessaging.CommandEnvelope
 	var signed struct {

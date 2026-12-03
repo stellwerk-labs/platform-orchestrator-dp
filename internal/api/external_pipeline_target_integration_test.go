@@ -184,6 +184,7 @@ func TestExternalResolverUsesDirectionalDefaultsAndRefusesNativeFallback(t *test
 	var err error
 	f.server.PipelineClient, err = pipelineapi.NewClientWithResponses(policyPeer.URL)
 	require.NoError(t, err)
+	policyClient := f.server.PipelineClient
 	runner := cp.Runner{Id: queueRunner, OrgId: queueOrg}
 	native := qualifiedNativeRunner(t)
 	native.OrgId = queueOrg
@@ -245,6 +246,37 @@ func TestExternalResolverUsesDirectionalDefaultsAndRefusesNativeFallback(t *test
 	guards := len(f.core.guards)
 	f.core.mu.Unlock()
 	require.Zero(t, guards)
+
+	// A plugin that names the builtin gets the default of the Environment's Runner.
+	policyMu.Lock()
+	choices.Policy.Enabled = false
+	policyMu.Unlock()
+	f.server.PipelineClient = policyClient
+	agent, err = native.RunnerConfiguration.AsNativeAgentRunnerConfiguration()
+	require.NoError(t, err)
+	capabilities := append(*agent.Capabilities, model.StateGuardCapability)
+	agent.Capabilities = &capabilities
+	runnerMu.Lock()
+	require.NoError(t, runner.RunnerConfiguration.FromNativeAgentRunnerConfiguration(agent))
+	runnerMu.Unlock()
+	environment.NativeFirstEligible = ref.Ref(true)
+	var builtin PipelineReference
+	raw, err = json.Marshal(pipelineapi.BuiltinReference())
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &builtin))
+	selected, err = adapter.resolvePipelineAdmission(f.ctx, f.actor, queueOrg, "dev.example.rollouts", uuid.NewString(), &environment, model.DeploymentModeDeploy, &builtin)
+	require.NoError(t, err)
+	require.Equal(t, 2, selected.Definition.Version)
+	// It stays a pipeline request: a Runner without pipelines refuses it.
+	raw, err = json.Marshal(map[string]any{"type": "kubernetes-agent", "key": agent.Key, "max_parallel_jobs": 2, "job": map[string]any{"namespace": "runner", "service_account": "runner"}})
+	require.NoError(t, err)
+	runnerMu.Lock()
+	runner = cp.Runner{Id: queueRunner, OrgId: queueOrg}
+	err = json.Unmarshal(raw, &runner.RunnerConfiguration)
+	runnerMu.Unlock()
+	require.NoError(t, err)
+	_, err = adapter.resolvePipelineAdmission(f.ctx, f.actor, queueOrg, "dev.example.rollouts", uuid.NewString(), &environment, model.DeploymentModeDeploy, &builtin)
+	require.ErrorContains(t, err, "does not support deployment pipelines")
 }
 
 func verifyExternalPlanCaptureReplay(t *testing.T, f externalRollbackFixture) {

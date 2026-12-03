@@ -27,6 +27,11 @@ const (
 	CodeHandoffTargetUnqualified = "target_not_qualified"
 )
 
+// CodeHandoffTargetWithoutStateGuard refuses a hand-over to an agent that does
+// not announce StateGuardCapability: only the state guard notices a first
+// Deployment that finds the Environment's state missing.
+const CodeHandoffTargetWithoutStateGuard = "target_without_state_guard"
+
 // CodeHandoffRunnerStopUnproven refuses a hand-over while an earlier
 // state-writing Deployment has no Runner stop proof; attesting covers it once
 // the Deployment has finished and its dispatch window has closed. An
