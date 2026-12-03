@@ -96,8 +96,8 @@ func PipelineDefinitions() []PipelineDefinition {
 	post := PipelineStep{ID: "bootstrap-lost-ack", ToolID: "bootstrap-lost-ack", Phase: "post_apply", Parameters: json.RawMessage(`{}`)}
 	guard := PipelineStep{ID: StateGuardTool, ToolID: StateGuardTool, Phase: "pre_plan", Parameters: json.RawMessage(`{}`)}
 	return []PipelineDefinition{
-		{ID: PipelineDefault, Version: 1, Name: "Apply", Strategy: "apply", Steps: []PipelineStep{}},
-		{ID: PipelineDefault, Version: guardedDefaultVersion, Name: "Apply", Strategy: "apply", Steps: []PipelineStep{guard}},
+		{ID: PipelineDefault, Version: 1, Name: "Apply", Strategy: PipelineApply, Steps: []PipelineStep{}},
+		{ID: PipelineDefault, Version: guardedDefaultVersion, Name: "Apply", Strategy: PipelineApply, Steps: []PipelineStep{guard}},
 		{ID: PipelineReviewed, Version: 1, Name: "Plan and approval", Strategy: PipelineReviewed, Steps: []PipelineStep{pre, check}},
 		{ID: "reviewed-bootstrap", Version: 1, Name: "Plan, approval and database bootstrap", Strategy: PipelineReviewed, Steps: []PipelineStep{pre, check, post}},
 	}
@@ -130,7 +130,7 @@ func ResolvePipeline(selection *PipelineSelection, mode DeploymentMode) (*Pipeli
 			if definition.ID != PipelineDefault {
 				return nil, NewErrBadRequest("manual Plan cannot select an Apply pipeline")
 			}
-			definition.Name, definition.Strategy = "Plan", "plan"
+			definition.Name, definition.Strategy = "Plan", PipelinePlan
 		} else if mode == DeploymentModeDestroy {
 			if definition.ID != PipelineDefault {
 				return nil, NewErrBadRequest("Destroy supports only the default pipeline")

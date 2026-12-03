@@ -351,7 +351,7 @@ func (p *PipelineDispatcher) buildCommand(ctx context.Context, tx model.Tx, dep 
 	if err != nil {
 		return nil, err
 	}
-	guard, err := stateGuardFact(ctx, tx, dep, definition)
+	recorded, err := recordedStateResources(ctx, tx, dep, definition)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +360,7 @@ func (p *PipelineDispatcher) buildCommand(ctx context.Context, tx model.Tx, dep 
 		if err != nil {
 			return nil, err
 		}
-		return p.signCommand(dep, definition, original.Request.Bundle, original.Request.Manifest, backend, nil, source, logsRecipient, guard)
+		return p.signCommand(dep, definition, original.Request.Bundle, original.Request.Manifest, backend, nil, source, logsRecipient, recorded)
 	}
 	archive, err := bundles.Build(ctx, p.Server.Database, p.Server.ControlPlaneClient, dep.OrgId, dep.Id, p.Server.DeploymentAdmissions.ExecutionCatalogueClient())
 	if err != nil {
@@ -382,19 +382,17 @@ func (p *PipelineDispatcher) buildCommand(ctx context.Context, tx model.Tx, dep 
 	if err != nil {
 		return nil, err
 	}
-	return p.signCommand(dep, definition, archive.Bytes(), taskManifest, backend, base, source, logsRecipient, guard)
+	return p.signCommand(dep, definition, archive.Bytes(), taskManifest, backend, base, source, logsRecipient, recorded)
 }
 
-func stateGuardFact(ctx context.Context, tx model.Tx, dep *model.DeploymentSummary, definition model.PipelineDefinition) (*pipelineStateGuard, error) {
-	step, holds := model.StateGuardHolds(definition)
-	if !holds {
+// recordedStateResources is the state guard's fact, read only for a
+// definition whose guard holds this execution.
+func recordedStateResources(ctx context.Context, tx model.Tx, dep *model.DeploymentSummary, definition model.PipelineDefinition) (*bool, error) {
+	if _, holds := model.StateGuardHolds(definition); !holds {
 		return nil, nil
 	}
 	recorded, err := model.RecordedStateResources(ctx, tx, dep.DeploymentEnvUuid, dep.Id)
-	if err != nil {
-		return nil, err
-	}
-	return &pipelineStateGuard{StepID: step.ID, RecordedResources: recorded}, nil
+	return &recorded, err
 }
 
 func loadSavedPlanCommand(ctx context.Context, tx model.Tx, database model.Databaser, dep *model.DeploymentSummary, source *pipelineSourcePlan) (*pipelineCommand, error) {
@@ -452,12 +450,15 @@ func wirePipelineSteps(steps []model.PipelineStep) []pipelineCommandStep {
 	return result
 }
 
-func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definition model.PipelineDefinition, archive []byte, taskManifest json.RawMessage, backend string, base *pipelinePlanBase, source *pipelineSourcePlan, logsRecipient string, guard *pipelineStateGuard) ([]byte, error) {
+func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definition model.PipelineDefinition, archive []byte, taskManifest json.RawMessage, backend string, base *pipelinePlanBase, source *pipelineSourcePlan, logsRecipient string, recorded *bool) ([]byte, error) {
 	if definition.PipelineID != "" && !slices.Contains(definition.RequiredCapabilities, "pipeline.recipe.v1") {
 		return nil, model.NewErrBadRequest("published pipeline capability requirements are not qualified")
 	}
-	if _, holds := model.StateGuardHolds(definition); holds != (guard != nil) {
-		return nil, errors.New("the state guard step and its recorded fact travel together")
+	var guard *pipelineStateGuard
+	if step, holds := model.StateGuardHolds(definition); holds != (recorded != nil) {
+		return nil, errors.New("a holding state guard step needs the recorded-resources fact, and only such a step")
+	} else if holds {
+		guard = &pipelineStateGuard{StepID: step.ID, RecordedResources: *recorded}
 	}
 	if definition.Cost != nil && definition.Cost.Enabled && definition.Cost.PolicyRevision < 1 {
 		return nil, model.NewErrConflict("cost estimation activation policy is not frozen")
@@ -472,7 +473,7 @@ func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definitio
 	if definition.Strategy == model.PipelinePlan {
 		mode = "plan_only"
 	}
-	if definition.Strategy == "destroy" {
+	if definition.Strategy == model.PipelineDestroy {
 		mode = "destroy"
 	}
 	version, tools, metadata, token, runnerUUID, route := model.PipelineProtocol, p.ToolsDigest, p.MetadataKey, "", "", dep.RunnerId

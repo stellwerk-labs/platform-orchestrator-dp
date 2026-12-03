@@ -207,10 +207,10 @@ func TestStateGuardTravelsAsTheSignedFactInsteadOfAStep(t *testing.T) {
 	require.NoError(t, err)
 	dispatcher := PipelineDispatcher{Server: &Server{RunnerTokenSalt: "test-only-salt"}, Key: private}
 	dep := &model.DeploymentSummary{Id: uuid.New(), OrgId: "org", RunnerId: "site", DeploymentEnvUuid: uuid.New()}
-	sign := func(selection *model.PipelineSelection, mode model.DeploymentMode, guard *pipelineStateGuard) (map[string]json.RawMessage, error) {
+	sign := func(selection *model.PipelineSelection, mode model.DeploymentMode, recorded *bool) (map[string]json.RawMessage, error) {
 		definition, err := model.ResolvePipeline(selection, mode)
 		require.NoError(t, err)
-		raw, err := dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", guard)
+		raw, err := dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", recorded)
 		if err != nil {
 			return nil, err
 		}
@@ -224,9 +224,9 @@ func TestStateGuardTravelsAsTheSignedFactInsteadOfAStep(t *testing.T) {
 		require.NoError(t, json.Unmarshal(signed.Payload, &fields))
 		return fields, nil
 	}
-	guard := &pipelineStateGuard{StepID: model.StateGuardTool, RecordedResources: true}
+	recorded := true
 
-	fields, err := sign(model.DefaultPipeline(true), model.DeploymentModeDeploy, guard)
+	fields, err := sign(model.DefaultPipeline(true), model.DeploymentModeDeploy, &recorded)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"step_id":"state-guard","recorded_resources":true}`, string(fields["state_guard"]))
 	require.JSONEq(t, `[]`, string(fields["steps"]), "an agent refuses a step that is no installed tool")
@@ -238,9 +238,9 @@ func TestStateGuardTravelsAsTheSignedFactInsteadOfAStep(t *testing.T) {
 	require.NotContains(t, fields, "state_guard", "a Plan holds")
 	require.JSONEq(t, `[]`, string(fields["steps"]))
 	_, err = sign(model.DefaultPipeline(true), model.DeploymentModeDeploy, nil)
-	require.ErrorContains(t, err, "travel together")
-	_, err = sign(model.DefaultPipeline(false), model.DeploymentModeDeploy, guard)
-	require.ErrorContains(t, err, "travel together")
+	require.ErrorContains(t, err, "recorded-resources fact")
+	_, err = sign(model.DefaultPipeline(false), model.DeploymentModeDeploy, &recorded)
+	require.ErrorContains(t, err, "recorded-resources fact")
 }
 
 // An operator's own pipeline carries the state guard like the default does:
@@ -260,14 +260,15 @@ func TestPublishedRecipeCarriesTheStateGuardAsTheSignedFact(t *testing.T) {
 	require.ErrorContains(t, err, model.StateGuardCapability)
 	pinned, err := pipelineForRunner(withStateGuard(t, qualifiedNativeRunner(t)), model.DeploymentModeDeploy, definition)
 	require.NoError(t, err)
-	step, holds := model.StateGuardHolds(*pinned)
+	_, holds := model.StateGuardHolds(*pinned)
 	require.True(t, holds)
+	recorded := true
 
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	dispatcher := PipelineDispatcher{Server: &Server{RunnerTokenSalt: "test-only-salt"}, Key: private}
 	dep := &model.DeploymentSummary{Id: uuid.New(), OrgId: "org", RunnerId: "site", DeploymentEnvUuid: uuid.New()}
-	raw, err := dispatcher.signCommand(dep, *pinned, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", &pipelineStateGuard{StepID: step.ID, RecordedResources: true})
+	raw, err := dispatcher.signCommand(dep, *pinned, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", &recorded)
 	require.NoError(t, err)
 	var envelope hmessaging.CommandEnvelope
 	require.NoError(t, json.Unmarshal(raw, &envelope))
