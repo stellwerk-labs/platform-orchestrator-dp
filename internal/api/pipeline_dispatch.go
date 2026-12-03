@@ -351,16 +351,16 @@ func (p *PipelineDispatcher) buildCommand(ctx context.Context, tx model.Tx, dep 
 	if err != nil {
 		return nil, err
 	}
+	guard, err := stateGuardFact(ctx, tx, dep, definition)
+	if err != nil {
+		return nil, err
+	}
 	if source != nil {
 		original, err := loadSavedPlanCommand(ctx, tx, p.Server.Database, dep, source)
 		if err != nil {
 			return nil, err
 		}
-		return p.signCommand(dep, definition, original.Request.Bundle, original.Request.Manifest, backend, nil, source, logsRecipient, nil)
-	}
-	guard, err := stateGuardFact(ctx, tx, dep, definition)
-	if err != nil {
-		return nil, err
+		return p.signCommand(dep, definition, original.Request.Bundle, original.Request.Manifest, backend, nil, source, logsRecipient, guard)
 	}
 	archive, err := bundles.Build(ctx, p.Server.Database, p.Server.ControlPlaneClient, dep.OrgId, dep.Id, p.Server.DeploymentAdmissions.ExecutionCatalogueClient())
 	if err != nil {

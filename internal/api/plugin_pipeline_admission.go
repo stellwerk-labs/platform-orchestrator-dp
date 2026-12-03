@@ -49,7 +49,7 @@ func (s *Server) resolveExternalPipeline(ctx context.Context, org string, env *c
 		return nil, nil, err
 	}
 	if selection != nil && definition == nil {
-		if definition, err = model.ResolvePipeline(model.DefaultPipeline(stateGuardRunner(*runner)), mode); err != nil {
+		if definition, err = runnerDefaultPipeline(*runner, mode); err != nil {
 			return nil, nil, err
 		}
 	}

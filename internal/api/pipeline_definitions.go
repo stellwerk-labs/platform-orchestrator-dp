@@ -108,9 +108,8 @@ func pipelineForRunner(runner cp.Runner, mode model.DeploymentMode, pinned *mode
 		return nil, err
 	}
 
-	stateGuard := stateGuardRunner(runner)
 	if pinned != nil {
-		if _, guarded := model.StateGuardStep(pinned.Steps); guarded && !stateGuard {
+		if _, guarded := model.StateGuardStep(pinned.Steps); guarded && !runsStateGuard(runner) {
 			return nil, model.NewErrConflict("selected Runner cannot run the state guard; it needs a native agent that announces " + model.StateGuardCapability)
 		}
 		if pinned.PipelineID != "" {
@@ -134,7 +133,7 @@ func pipelineForRunner(runner cp.Runner, mode model.DeploymentMode, pinned *mode
 		}
 		return pinned, nil
 	}
-	return model.ResolvePipeline(model.DefaultPipeline(stateGuard), mode)
+	return runnerDefaultPipeline(runner, mode)
 }
 
 func (s *Server) projectPipelineChoices(ctx context.Context, org string, env *cp.Environment) (*p.PipelineChoices, error) {

@@ -59,7 +59,7 @@ func nativeExecutionTarget(org, runnerID string, runner cp.Runner, mode model.De
 		return target, nil
 	}
 	if definition == nil {
-		definition, err = model.ResolvePipeline(model.DefaultPipeline(stateGuardRunner(runner)), mode)
+		definition, err = runnerDefaultPipeline(runner, mode)
 		if err != nil {
 			return nil, err
 		}
@@ -101,9 +101,14 @@ func qualifyNativeTools(definition *model.PipelineDefinition, tools []cp.RunnerE
 	return nil
 }
 
-// stateGuardRunner reports whether a Runner runs the built-in state guard: only
+// runnerDefaultPipeline resolves the built-in default that this Runner gets.
+func runnerDefaultPipeline(runner cp.Runner, mode model.DeploymentMode) (*model.PipelineDefinition, error) {
+	return model.ResolvePipeline(model.DefaultPipeline(runsStateGuard(runner)), mode)
+}
+
+// runsStateGuard reports whether a Runner runs the built-in state guard: only
 // a native agent that announces the capability does.
-func stateGuardRunner(runner cp.Runner) bool {
+func runsStateGuard(runner cp.Runner) bool {
 	if kind, _ := runner.RunnerConfiguration.Discriminator(); kind != string(cp.RunnerTypeNativeAgent) {
 		return false
 	}
