@@ -28,24 +28,20 @@ func TestExternalPipelineSelectionCannotSubstituteCurrentDefault(t *testing.T) {
 	published := publishedRecipeFixture(t)
 	choices := &p.PipelineChoices{Policy: p.PipelinePolicy{Enabled: true, DefaultVersionId: &published.Id}, Versions: []p.PublishedPipelineVersion{published}}
 	ref := p.PipelineReference{VersionId: &published.Id, Digest: published.Digest}
-	definition, err := externalPipelineDefinition(choices, ref, model.DeploymentModeRollback, false)
+	definition, err := externalPipelineDefinition(choices, ref, model.DeploymentModeRollback)
 	require.NoError(t, err)
 	require.Equal(t, published.Id.String(), definition.ID)
 	require.Equal(t, "reviewed", definition.Strategy)
 	require.Len(t, definition.Steps, 3)
 	ref.Digest = "changed"
-	_, err = externalPipelineDefinition(choices, ref, model.DeploymentModeDeploy, false)
+	_, err = externalPipelineDefinition(choices, ref, model.DeploymentModeDeploy)
 	require.ErrorContains(t, err, "unavailable")
-	_, err = externalPipelineDefinition(choices, p.BuiltinReference(), model.DeploymentModeDeploy, false)
+	_, err = externalPipelineDefinition(choices, p.BuiltinReference(), model.DeploymentModeDeploy)
 	require.ErrorContains(t, err, "requires")
 	choices.Policy.Enabled = false
-	definition, err = externalPipelineDefinition(choices, p.BuiltinReference(), model.DeploymentModeRollback, false)
+	definition, err = externalPipelineDefinition(choices, p.BuiltinReference(), model.DeploymentModeRollback)
 	require.NoError(t, err)
-	require.Equal(t, "apply", definition.Strategy)
-	require.Empty(t, definition.Steps)
-	definition, err = externalPipelineDefinition(choices, p.BuiltinReference(), model.DeploymentModeRollback, true)
-	require.NoError(t, err)
-	require.Equal(t, 2, definition.Version, "the builtin names the default the Runner gets")
+	require.Nil(t, definition, "the builtin names the default of the Environment's Runner")
 }
 
 func TestPipelineLifecycleAttentionUsesCanonicalApprovalPhase(t *testing.T) {
