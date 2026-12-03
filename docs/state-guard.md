@@ -27,6 +27,10 @@ succeeded destroy, one after a Deployment without resources, or retries after
 failed attempts with no success before them. When nothing was recorded, the
 agent does not read the state at all.
 
+It does hold a retry after a destroy that emptied the state but did not end
+succeeded, an Environment deletion included: the last success still recorded
+resources. Approve it when you know the destroy removed them.
+
 ## Approving or declining
 
 A held Deployment stays `executing`. Its pipeline progress has the phase
@@ -61,6 +65,7 @@ Environment `deleting` until a later destroy succeeds.
 
 If the agent cannot initialize the backend or read the state, the Deployment
 fails with `state_guard_failed`. That is never read as empty or as not empty.
+The check keeps no logs; start a Plan to see the initialization output.
 
 ## Which Deployments get it
 

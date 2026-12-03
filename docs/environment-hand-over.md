@@ -74,7 +74,9 @@ The [state guard](state-guard.md) is the safety net behind this check. When the
 target agent announces `state.guard.v1`, a Deployment that finds an empty state
 although the job Runner's last successful Deployment had resources holds for a
 human approval instead of applying. An agent without the capability has no such
-net, so announce it before the hand-over.
+net, so announce it before the hand-over. For an agent that is already running,
+that is a catalogue update with its own maintenance window (see the Runner's
+`native-rollout-catalogue-updates.md`).
 
 ## Answers
 
