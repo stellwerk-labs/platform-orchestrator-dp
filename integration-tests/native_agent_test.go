@@ -131,6 +131,7 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 	require.False(t, ref.DerefOr(environment.NativeFirstEligible, false), "the Environment starts on the job Runner")
 
 	agent := newNativeAgent(t, org, "native-runner")
+	agent.announceStateGuard(t)
 	registration := agent.registration(t)
 	var configuration cp.RunnerConfiguration
 	require.NoError(t, configuration.FromNativeAgentRunnerConfiguration(registration))
@@ -204,7 +205,8 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 	require.Equal(t, handoff.HandoffId, replay.HandoffId)
 
 	// The agent continues from the job's state: neither the same manifest nor a
-	// rollback to the job's Deployment changes a resource.
+	// rollback to the job's Deployment changes a resource, and the state guard,
+	// armed by the job's Deployment, finds that state.
 	requireUnchanged := func(deployment uuid.UUID) {
 		t.Helper()
 		got, err := data.GetDeploymentWithResponse(t.Context(), org, deployment)
@@ -214,7 +216,10 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 		pipeline, err := data.GetDeploymentPipelineWithResponse(t.Context(), org, deployment)
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, pipeline.StatusCode(), string(pipeline.Body))
-		require.Empty(t, pipeline.JSON200.Definition.Steps)
+		steps, err := pipeline.JSON200.Progress.Steps.Get()
+		require.NoError(t, err)
+		require.Len(t, steps, 1)
+		require.Equal(t, "State holds resources", steps[0].Outcome.Meaning)
 		require.Equal(t, &dp.PipelineResourceChanges{}, pipeline.JSON200.Progress.ApplyChanges, "the apply changed resources")
 		waitAdmissionSettled(t, deployment)
 	}
@@ -227,7 +232,7 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 	second := deployments.JSON200.Items[0]
 	require.Equal(t, first.Id, deployments.JSON200.Items[1].Id)
 	require.Equal(t, "succeeded", second.Status)
-	require.Equal(t, &dp.DeploymentPipelineSummary{Id: "default", Version: 1, Name: "Apply", Strategy: "apply", Phase: "completed", InfrastructureApplied: true}, second.Pipeline)
+	require.Equal(t, &dp.DeploymentPipelineSummary{Id: "default", Version: 2, Name: "Apply", Strategy: "apply", Phase: "completed", InfrastructureApplied: true}, second.Pipeline)
 	requireUnchanged(second.Id)
 
 	rolledBack, err := data.CreateDeploymentWithResponse(t.Context(), org, &dp.CreateDeploymentParams{}, dp.CreateDeploymentJSONRequestBody{
@@ -383,6 +388,14 @@ func newNativeAgent(t *testing.T, org, runner string) *nativeAgent {
 }
 
 func (a *nativeAgent) file(name string) string { return filepath.Join(a.directory, name) }
+
+// announceStateGuard adds the state guard capability, which a hand-over
+// requires, before the agent exports its catalogue.
+func (a *nativeAgent) announceStateGuard(t *testing.T) {
+	t.Helper()
+	a.config["capabilities"] = []string{"pipeline.recipe.v1", "state.guard.v1"}
+	a.configure(t)
+}
 
 // configure writes the site configuration every Runner command reads.
 func (a *nativeAgent) configure(t *testing.T) {

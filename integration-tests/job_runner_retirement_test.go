@@ -168,6 +168,7 @@ func newRetiredJobEnvironment(t *testing.T, name string) retiredJobEnvironment {
 	environment := MustCreateEnv(t, control, org, envType.Id, project.Id, name)
 
 	agent := newNativeAgent(t, org, "native-runner")
+	agent.announceStateGuard(t)
 	registration := agent.registration(t)
 	var configuration cp.RunnerConfiguration
 	require.NoError(t, configuration.FromNativeAgentRunnerConfiguration(registration))

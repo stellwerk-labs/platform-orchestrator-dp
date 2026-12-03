@@ -2173,7 +2173,8 @@ components:
             blockers:
               description: >-
                 The Data Plane's blockers in check order, then Core's first failed precondition. Codes:
-                already_handed_over_differently, target_not_qualified, current_runner_differs, environment_busy,
+                already_handed_over_differently, target_not_qualified, target_without_state_guard (the target agent
+                does not announce state.guard.v1), current_runner_differs, environment_busy,
                 outcome_unreconciled (a failed Deployment or observation with an unknown outcome fences the
                 Environment; acknowledging its outcome lifts it), runner_stop_unproven (an earlier state-writing
                 Deployment has no Runner stop proof; attest_legacy_writers_stopped covers it once its dispatch window

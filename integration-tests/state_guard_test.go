@@ -30,8 +30,7 @@ func TestNativeAgentStateGuardHoldsAnEmptyState(t *testing.T) {
 	envType := MustCreateEnvType(t, control, org, "development")
 
 	agent := newNativeAgent(t, org, "native-runner")
-	agent.config["capabilities"] = []string{"pipeline.recipe.v1", "state.guard.v1"}
-	agent.configure(t)
+	agent.announceStateGuard(t)
 	registration := agent.registration(t)
 	var configuration cp.RunnerConfiguration
 	require.NoError(t, configuration.FromNativeAgentRunnerConfiguration(registration))

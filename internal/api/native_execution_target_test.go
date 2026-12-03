@@ -173,13 +173,19 @@ func TestNativeQualificationRefusesIncompleteAndIncompatibleInventory(t *testing
 	require.ErrorContains(t, err, "cost estimation")
 }
 
-func TestDefaultPipelineCarriesTheStateGuardOnlyToAnnouncingAgents(t *testing.T) {
-	announcing := qualifiedNativeRunner(t)
-	config, err := announcing.RunnerConfiguration.AsNativeAgentRunnerConfiguration()
+// withStateGuard is the agent announcing the state guard capability.
+func withStateGuard(t *testing.T, runner cp.Runner) cp.Runner {
+	t.Helper()
+	config, err := runner.RunnerConfiguration.AsNativeAgentRunnerConfiguration()
 	require.NoError(t, err)
-	capabilities := append(*config.Capabilities, model.StateGuardCapability)
+	capabilities := append(slices.Clone(*config.Capabilities), model.StateGuardCapability)
 	config.Capabilities = &capabilities
-	require.NoError(t, announcing.RunnerConfiguration.FromNativeAgentRunnerConfiguration(config))
+	require.NoError(t, runner.RunnerConfiguration.FromNativeAgentRunnerConfiguration(config))
+	return runner
+}
+
+func TestDefaultPipelineCarriesTheStateGuardOnlyToAnnouncingAgents(t *testing.T) {
+	announcing := withStateGuard(t, qualifiedNativeRunner(t))
 	silent := qualifiedNativeRunner(t)
 	var job cp.Runner
 	require.NoError(t, json.Unmarshal([]byte(`{"type":"kubernetes-agent","supported_protocols":["stellwerk.pipeline/v1"],"capabilities":["state.guard.v1"]}`), &job.RunnerConfiguration))
