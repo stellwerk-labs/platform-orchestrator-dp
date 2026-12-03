@@ -43,6 +43,9 @@ func TestExternalPipelineSelectionCannotSubstituteCurrentDefault(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "apply", definition.Strategy)
 	require.Empty(t, definition.Steps)
+	definition, err = externalPipelineDefinition(choices, p.BuiltinReference(), model.DeploymentModeRollback, true)
+	require.NoError(t, err)
+	require.Equal(t, 2, definition.Version, "the builtin names the default the Runner gets")
 }
 
 func TestPipelineLifecycleAttentionUsesCanonicalApprovalPhase(t *testing.T) {
