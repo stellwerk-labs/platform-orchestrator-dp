@@ -56,6 +56,8 @@ func TestRecordedStateResourcesFollowTheLastSucceededStateWrite(t *testing.T) {
 	finish(DeploymentModeDeploy, DeploymentStatusFailed, 0)
 	finish(DeploymentModeDeployPlan, DeploymentStatusSucceeded, 0)
 	require.True(t, recorded(uuid.New()), "failures and plans leave the record")
+	finish(DeploymentModeRollback, DeploymentStatusSucceeded, 0)
+	require.False(t, recorded(uuid.New()), "succeeded rollback without resource nodes")
 	finish(DeploymentModeRollback, DeploymentStatusSucceeded, 1)
 	require.True(t, recorded(uuid.New()), "succeeded rollback with resource nodes")
 	finish(DeploymentModeDestroy, DeploymentStatusSucceeded, 2)
