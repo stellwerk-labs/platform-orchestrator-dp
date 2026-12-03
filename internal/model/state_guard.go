@@ -17,7 +17,8 @@ const (
 	StateGuardCapability = "state.guard.v1"
 )
 
-// StateGuardStep finds a pipeline's state guard step.
+// StateGuardStep finds a pipeline's state guard step, builtin or from a
+// published recipe.
 func StateGuardStep(steps []PipelineStep) (PipelineStep, bool) {
 	for _, step := range steps {
 		if step.ToolID == StateGuardTool {
@@ -25,6 +26,16 @@ func StateGuardStep(steps []PipelineStep) (PipelineStep, bool) {
 		}
 	}
 	return PipelineStep{}, false
+}
+
+// StateGuardHolds finds the state guard step that holds this definition's
+// execution. It holds only a direct apply or destroy: a Plan writes no state,
+// and a saved Plan's apply was planned against the state it writes.
+func StateGuardHolds(definition PipelineDefinition) (PipelineStep, bool) {
+	if definition.Strategy != PipelineApply && definition.Strategy != PipelineDestroy {
+		return PipelineStep{}, false
+	}
+	return StateGuardStep(definition.Steps)
 }
 
 // RecordedStateResources reports whether the Environment's most recent

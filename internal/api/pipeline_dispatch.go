@@ -386,8 +386,8 @@ func (p *PipelineDispatcher) buildCommand(ctx context.Context, tx model.Tx, dep 
 }
 
 func stateGuardFact(ctx context.Context, tx model.Tx, dep *model.DeploymentSummary, definition model.PipelineDefinition) (*pipelineStateGuard, error) {
-	step, guarded := model.StateGuardStep(definition.Steps)
-	if !guarded {
+	step, holds := model.StateGuardHolds(definition)
+	if !holds {
 		return nil, nil
 	}
 	recorded, err := model.RecordedStateResources(ctx, tx, dep.DeploymentEnvUuid, dep.Id)
@@ -456,7 +456,7 @@ func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definitio
 	if definition.PipelineID != "" && !slices.Contains(definition.RequiredCapabilities, "pipeline.recipe.v1") {
 		return nil, model.NewErrBadRequest("published pipeline capability requirements are not qualified")
 	}
-	if _, guarded := model.StateGuardStep(definition.Steps); guarded != (guard != nil) {
+	if _, holds := model.StateGuardHolds(definition); holds != (guard != nil) {
 		return nil, errors.New("the state guard step and its recorded fact travel together")
 	}
 	if definition.Cost != nil && definition.Cost.Enabled && definition.Cost.PolicyRevision < 1 {

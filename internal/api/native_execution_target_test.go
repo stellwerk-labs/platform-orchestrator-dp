@@ -204,7 +204,7 @@ func TestDefaultPipelineCarriesTheStateGuardOnlyToAnnouncingAgents(t *testing.T)
 		if test.version == 2 {
 			require.NoError(t, err, test.name)
 		} else {
-			require.ErrorContains(t, err, "cannot run the state guard", test.name)
+			require.ErrorContains(t, err, model.StateGuardCapability, test.name)
 		}
 		listed := slices.DeleteFunc(builtinPipelineDefinitions(&test.runner), func(d model.PipelineDefinition) bool { return d.ID != model.PipelineDefault })
 		require.Len(t, listed, 1, test.name)

@@ -18,6 +18,8 @@ const (
 	PipelineReviewed          = "reviewed"
 	PipelinePlan              = "plan"
 	PipelineApplySaved        = "apply_saved"
+	PipelineApply             = "apply"
+	PipelineDestroy           = "destroy"
 )
 
 type PipelineSelection struct {
@@ -128,13 +130,12 @@ func ResolvePipeline(selection *PipelineSelection, mode DeploymentMode) (*Pipeli
 			if definition.ID != PipelineDefault {
 				return nil, NewErrBadRequest("manual Plan cannot select an Apply pipeline")
 			}
-			// A Plan writes no state, so the state guard has nothing to hold.
-			definition.Name, definition.Strategy, definition.Steps = "Plan", "plan", []PipelineStep{}
+			definition.Name, definition.Strategy = "Plan", "plan"
 		} else if mode == DeploymentModeDestroy {
 			if definition.ID != PipelineDefault {
 				return nil, NewErrBadRequest("Destroy supports only the default pipeline")
 			}
-			definition.Name, definition.Strategy = "Destroy", "destroy"
+			definition.Name, definition.Strategy = "Destroy", PipelineDestroy
 		}
 		return &definition, nil
 	}
