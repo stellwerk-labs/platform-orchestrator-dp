@@ -10,8 +10,9 @@ applies and asks a human to decide.
 ## When it holds
 
 The guard is the step `state-guard` of the built-in **Apply** pipeline, version
-2. It runs on the agent after the preparation steps and before the apply, for
-deploy, rollback and destroy. Plans never hold.
+2, and a step that your own pipelines can include. It runs on the agent after
+the preparation steps and before the apply, for deploy, rollback and destroy.
+Plans, and the apply of a saved Plan, never hold.
 
 It holds a Deployment when both are true:
 
@@ -86,10 +87,18 @@ A hand-over to an agent is refused unless the agent announces it (see
 `native-rollout-catalogue-updates.md`). Upgrade every Data Plane replica first:
 an older replica neither knows version 2 nor sends the step correctly.
 
+## Your own pipelines
+
+With project pipeline policy, Deployments use published recipes. A recipe gets
+the guard by listing the tool `state-guard` in phase `pre_plan`, once, in a
+recipe with the `apply` strategy; Core refuses it in a reviewed recipe, whose
+exact Plan a human approves anyway. Such a recipe runs only on agents that
+announce `state.guard.v1`, and the agent receives the step exactly as it does
+for the default. A recipe without it runs without the guard.
+
 ## Leaving it out
 
-- With project pipeline policy, Deployments use published recipes. A recipe
-  cannot contain the step yet, so own pipelines run without it.
+- In your own pipelines, leave the step out of the recipe.
 - Without policy, select `{"id": "default", "version": 1}` on a request, or
   remove `state.guard.v1` from the agent's registration for all its
   Environments.
