@@ -219,7 +219,7 @@ func TestHandOverJobRunnerEnvironmentToNativeAgent(t *testing.T) {
 		steps, err := pipeline.JSON200.Progress.Steps.Get()
 		require.NoError(t, err)
 		require.Len(t, steps, 1)
-		require.Equal(t, "State holds resources", steps[0].Outcome.Meaning)
+		require.Equal(t, ref.Ref("State holds resources"), steps[0].Outcome.Meaning)
 		require.Equal(t, &dp.PipelineResourceChanges{}, pipeline.JSON200.Progress.ApplyChanges, "the apply changed resources")
 		waitAdmissionSettled(t, deployment)
 	}
@@ -393,7 +393,7 @@ func (a *nativeAgent) file(name string) string { return filepath.Join(a.director
 // requires, before the agent exports its catalogue.
 func (a *nativeAgent) announceStateGuard(t *testing.T) {
 	t.Helper()
-	a.config["capabilities"] = []string{"pipeline.recipe.v1", "state.guard.v1"}
+	a.config["capabilities"] = append(a.config["capabilities"].([]string), "state.guard.v1")
 	a.configure(t)
 }
 
