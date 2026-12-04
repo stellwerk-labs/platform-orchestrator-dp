@@ -23,7 +23,7 @@ func TestCostPolicyDefaultsAuditRevisionAndAdmissionIndependence(t *testing.T) {
 	tx, err := f.store.BeginTx(f.ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
-	require.NoError(t, requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, actor, DeploymentModeDeploy, "runner"))
+	require.NoError(t, requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, actor, DeploymentModeDeploy, "runner", AdmissionNewWork))
 	updated, err := UpdateCostPolicy(f.ctx, f.store, actor, policy.Revision, false, ref.Ref("vault:v1:fixture-ciphertext"))
 	require.NoError(t, err)
 	require.False(t, updated.Enabled)

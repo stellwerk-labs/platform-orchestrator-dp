@@ -102,6 +102,7 @@ type EncodedDeploymentGraph json.RawMessage
 type RawTofu []byte
 
 type CreateDeploymentParams struct {
+	MaintenanceAdmission       DeploymentAdmissionClass
 	NativeTarget               *cp.NativeExecutionTargetReference
 	CreatedBy                  uuid.UUID
 	DeploymentEnvUuid          uuid.UUID
@@ -266,7 +267,7 @@ func (d *databaser) CreateDeployment(ctx context.Context, tx Tx, orgId, projectI
 	if params.NativeTarget != nil {
 		jobRunner = ""
 	}
-	if err := requireDeploymentAcceptance(ctx, tx, params.QueueItemID.Or(uuid.Nil), orgId, projectId, envId, params.DeploymentEnvUuid, params.CreatedBy, params.Mode, jobRunner); err != nil {
+	if err := requireDeploymentAcceptance(ctx, tx, params.QueueItemID.Or(uuid.Nil), orgId, projectId, envId, params.DeploymentEnvUuid, params.CreatedBy, params.Mode, jobRunner, params.MaintenanceAdmission); err != nil {
 		return nil, err
 	}
 	if RequiresEnvironmentLease(params.Mode) {

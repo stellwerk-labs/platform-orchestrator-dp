@@ -139,7 +139,7 @@ func (a *ExternalDeploymentHTTPAdapter) Handle(c echo.Context) error {
 		EnvUUID:       body.EnvironmentUuid,
 		ProjectID:     body.ProjectId,
 		EnvID:         body.EnvId,
-		Create: func(ctx context.Context, tx model.Tx, actorID uuid.UUID) (*ExternalDeploymentCreation, error) {
+		Create: func(ctx context.Context, tx model.Tx, actorID uuid.UUID, admission model.DeploymentAdmissionClass) (*ExternalDeploymentCreation, error) {
 			response, err := a.ControlPlaneClient.GetEnvironmentWithResponse(ctx, orgID, body.ProjectId, body.EnvId)
 			if err != nil {
 				return nil, errors.Join(ErrExternalDeploymentUnavailable, err)
@@ -165,6 +165,7 @@ func (a *ExternalDeploymentHTTPAdapter) Handle(c echo.Context) error {
 			if err := model.RequireStateCustody(ctx, tx, orgID, body.ProjectId, body.EnvId, environment.Uuid, pipelineAdmission.Runner.Id, target); err != nil {
 				return nil, err
 			}
+			pipelineAdmission.Attempt.maintenanceAdmission = admission
 			pipelineAdmission.Attempt.ExternalDispatch = &model.ExternalAdmissionDispatch{PluginID: pluginID, OperationID: body.OperationRef, DispatchID: claims.RequestID, Fence: body.Fence, RequestDigest: claims.BodySHA256}
 			material, err := a.Materials.GetOrCreate(ctx, tx, orgID, pluginID, body.OperationRef)
 			if err != nil {

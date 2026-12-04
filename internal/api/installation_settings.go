@@ -74,21 +74,25 @@ func (s *Server) putInstallationMaintenance(c echo.Context) error {
 		return err
 	}
 	var body struct {
-		Enabled           *bool `json:"enabled"`
-		JobRunnersRetired *bool `json:"job_runners_retired"`
+		Maintenance       *string `json:"maintenance"`
+		Enabled           *bool   `json:"enabled"`
+		JobRunnersRetired *bool   `json:"job_runners_retired"`
 	}
 	revision, err := decodeSettingsMutation(c, s.UiHostUrl, &body)
 	if err != nil {
 		return err
 	}
 
-	if body.Enabled == nil && body.JobRunnersRetired == nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "enabled or job_runners_retired must be a boolean")
+	if body.Enabled == nil && body.Maintenance == nil && body.JobRunnersRetired == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "maintenance, enabled or job_runners_retired is required")
 	}
 	value, err := model.UpdateInstallationMaintenance(c.Request().Context(), s.Database, actor, revision,
-		model.InstallationMaintenanceChange{Enabled: body.Enabled, JobRunnersRetired: body.JobRunnersRetired})
+		model.InstallationMaintenanceChange{Maintenance: body.Maintenance, Enabled: body.Enabled, JobRunnersRetired: body.JobRunnersRetired})
 	if errors.Is(err, model.ErrJobRunnerRetirementIrreversible) {
 		return &herrors.PlatformOrchestratorError{StatusCode: http.StatusConflict, Code: jobRunnerRetirementIrreversibleCode, Message: err.Error()}
+	}
+	if errors.Is(err, model.ErrMaintenanceLevel) {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 	if errors.Is(err, model.ErrSettingsRevision) {
 		return echo.NewHTTPError(http.StatusPreconditionFailed, err.Error())

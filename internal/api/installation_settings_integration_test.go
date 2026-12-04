@@ -69,3 +69,21 @@ func TestDeploymentSettingsListTheJobRunnerDeploymentsTheyCount(t *testing.T) {
 	require.Equal(t, http.StatusOK, internal.Code, internal.Body.String())
 	require.NotContains(t, internal.Body.String(), "job_runner_deployment_list", "Core reads at most 16 KiB of the read it polls")
 }
+
+func TestDeploymentSettingsMaintenanceLevelsAndLegacyWrites(t *testing.T) {
+	f := newQueueFixture(t, DeploymentQueueConfig{})
+	operator := userid.NewHumanUserId()
+	initial := decodeDeploymentSettings(t, f.call(http.MethodGet, "/platform-settings/deployments", nil, operator, ""))
+	require.Equal(t, model.MaintenanceOff, initial.Maintenance)
+	drain := decodeDeploymentSettings(t, f.changeDeploymentSettings(operator, "1", map[string]any{"maintenance": "drain"}))
+	require.Equal(t, model.MaintenanceDrain, drain.Maintenance)
+	require.True(t, drain.Enabled)
+	f.requireError(f.changeDeploymentSettings(operator, "1", map[string]any{"maintenance": "off"}), http.StatusPreconditionFailed, "HTTP-412")
+	f.requireError(f.changeDeploymentSettings(operator, "2", map[string]any{"maintenance": "drain", "enabled": true}), http.StatusBadRequest, "HTTP-400")
+	f.requireError(f.changeDeploymentSettings(operator, "2", map[string]any{"maintenance": "future"}), http.StatusBadRequest, "HTTP-400")
+	paused := decodeDeploymentSettings(t, f.changeDeploymentSettings(operator, "2", map[string]any{"enabled": true}))
+	require.Equal(t, model.MaintenancePause, paused.Maintenance)
+	off := decodeDeploymentSettings(t, f.changeDeploymentSettings(operator, "3", map[string]any{"maintenance": "off"}))
+	require.Equal(t, model.MaintenanceOff, off.Maintenance)
+	require.False(t, off.Enabled)
+}

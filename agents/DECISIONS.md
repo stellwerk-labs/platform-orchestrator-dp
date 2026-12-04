@@ -267,3 +267,10 @@ The Data Plane suite builds the Data Plane from source, already has real Core ad
 - Own pipelines may include the step: Core's catalogue lists `state-guard` (only `apply` recipes, once). A recipe with the step reaches the agent through the same `StateGuardHolds` path as default version 2; `signCommand` builds the signed fact from the definition's step and the recorded-resources value, so the step ID has one source.
 - With project pipeline policy, the hand-over's first Deployments run the project's recipes, so the guard covers them only when those recipes include the step. Documented; a blocker for a policy default without the step is left to the owner.
 - Order: Core's server reads its catalogue from the published shared module, and an older Data Plane refuses a recipe with the step (and the project's whole pipeline list). Publish the shared release, upgrade every Data Plane, then bump Core and publish such recipes.
+
+
+## 2026-12-04: Final RC maintenance, Codex
+
+Add off/drain/pause with checked enabled alias and audited migration. Only a private admission class, assigned after exact Core dispatch authorization, permits plugin continuation. New ordinary work stays blocked; retirement always wins.
+
+The downgrade takes ACCESS EXCLUSIVE on the policy table before checking drain, preventing an operator write between the refusal check and column removal.

@@ -4,7 +4,9 @@ package model
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,7 +61,7 @@ func TestMaintenanceEnableWaitsForEarlierAcceptanceAndFencesLaterAcceptance(t *t
 	tx, err := f.store.BeginTx(f.ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
-	require.NoError(t, requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy, "runner"))
+	require.NoError(t, requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy, "runner", AdmissionNewWork))
 	result := make(chan error, 1)
 	go func() {
 		_, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{Enabled: ref.Ref(true)})
@@ -146,6 +148,8 @@ func TestJobRunnerRetirementMigrationRefusesToForget(t *testing.T) {
 	require.NoError(t, err)
 	_, err = provider.DownTo(f.ctx, 57)
 	require.ErrorContains(t, err, "job Runner retirement cannot be undone")
+	_, err = provider.Up(f.ctx)
+	require.NoError(t, err, "restore newer schemas that were removed before retirement refused the downgrade")
 	state, err := ReadInstallationMaintenance(f.ctx, f.store)
 	require.NoError(t, err)
 	require.True(t, state.JobRunnersRetired)
@@ -290,7 +294,7 @@ func TestRetiredJobRunnersKeepNativeDeployments(t *testing.T) {
 
 func TestJobRunnerRetirementWaitsForEarlierAcceptanceAndFencesLaterAcceptance(t *testing.T) {
 	accept := func(f queueModelFixture, tx Tx) error {
-		return requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy, "runner")
+		return requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy, "runner", AdmissionNewWork)
 	}
 	t.Run("retiring waits for an earlier acceptance", func(t *testing.T) {
 		f := newQueueModelFixture(t)
@@ -336,4 +340,146 @@ func TestJobRunnerRetirementWaitsForEarlierAcceptanceAndFencesLaterAcceptance(t 
 		require.NoError(t, writer.Commit())
 		require.ErrorIs(t, <-later, ErrJobRunnerRetired)
 	})
+}
+
+func TestMaintenanceLevelsPreserveAliasAndRejectNewWork(t *testing.T) {
+	for _, level := range []string{MaintenanceDrain, MaintenancePause} {
+		t.Run(level, func(t *testing.T) {
+			f := newQueueModelFixture(t)
+			item, _, err := f.enqueue(t, nil)
+			require.NoError(t, err)
+			state, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{Maintenance: &level})
+			require.NoError(t, err)
+			require.True(t, state.Enabled)
+			require.Equal(t, level, state.Maintenance)
+			_, _, err = f.enqueue(t, nil)
+			require.ErrorIs(t, err, ErrSystemMaintenance)
+			for _, mode := range []DeploymentMode{DeploymentModeDeploy, DeploymentModeRollback, DeploymentModeDeployPlan, DeploymentModeRollbackPlan, DeploymentModeDestroy, DeploymentModeObservation} {
+				_, err = f.create(t, mode, nil)
+				require.ErrorIs(t, err, ErrSystemMaintenance, string(mode))
+			}
+			f.inTx(t, func(tx TxWithCommit) {
+				for _, admission := range []DeploymentAdmissionClass{AdmissionNewWork, AdmissionContinuation} {
+					err := requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy, "runner", admission)
+					if level == MaintenanceDrain && admission == AdmissionContinuation {
+						require.NoError(t, err)
+					} else {
+						require.ErrorIs(t, err, ErrSystemMaintenance)
+					}
+				}
+			})
+			_, err = f.create(t, DeploymentModeDeploy, func(p *CreateDeploymentParams) { p.QueueItemID = opt.Of(item.ID); p.CreatedBy = item.CreatedBy })
+			require.NoError(t, err, "previously accepted queue items still drain")
+			state, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), state.Revision, InstallationMaintenanceChange{Enabled: ref.Ref(true)})
+			require.NoError(t, err)
+			require.Equal(t, MaintenancePause, state.Maintenance, "legacy writes retain their original meaning")
+			_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), state.Revision, InstallationMaintenanceChange{Enabled: ref.Ref(false), Maintenance: ref.Ref(MaintenanceDrain)})
+			require.ErrorIs(t, err, ErrMaintenanceLevel)
+			_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), state.Revision, InstallationMaintenanceChange{Maintenance: ref.Ref("future")})
+			require.ErrorIs(t, err, ErrMaintenanceLevel)
+			f.inTx(t, func(tx TxWithCommit) {
+				var audited string
+				require.NoError(t, tx.QueryRowContext(f.ctx, `SELECT maintenance FROM installation_maintenance_events WHERE revision=$1`, state.Revision).Scan(&audited))
+				require.Equal(t, MaintenancePause, audited)
+			})
+		})
+	}
+}
+
+func TestMaintenanceDrainWaitsForEarlierAcceptance(t *testing.T) {
+	f := newQueueModelFixture(t)
+	tx, err := f.store.BeginTx(f.ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	require.NoError(t, requireDeploymentAcceptance(f.ctx, tx, uuid.Nil, "queue-org", "p", "e", f.env, uuid.New(), DeploymentModeDeploy, "runner", AdmissionNewWork))
+	result := make(chan error, 1)
+	go func() {
+		_, err := UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, InstallationMaintenanceChange{Maintenance: ref.Ref(MaintenanceDrain)})
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		t.Fatalf("drain passed an uncommitted admission: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	require.NoError(t, tx.Commit())
+	select {
+	case err := <-result:
+		require.NoError(t, err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("drain did not acquire the acceptance fence")
+	}
+	_, _, err = f.enqueue(t, nil)
+	require.ErrorIs(t, err, ErrSystemMaintenance)
+}
+
+func TestMaintenanceLevelMigrationPreservesPolicyAndAudit(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
+			f := newQueueModelFixture(t)
+			source, err := fs.Sub(embedMigrations, "migrations")
+			require.NoError(t, err)
+			provider, err := goose.NewProvider(goose.DialectPostgres, f.store.(*databaser).DB, source, goose.WithDisableGlobalRegistry(true), goose.WithGoMigrations(goose.NewGoMigration(2, &goose.GoFunc{RunTx: hstandardoutbox.MigrateUp01}, &goose.GoFunc{RunTx: hstandardoutbox.MigrateDown01})))
+			require.NoError(t, err)
+			_, err = provider.DownTo(f.ctx, 58)
+			require.NoError(t, err)
+			f.inTx(t, func(tx TxWithCommit) {
+				_, err := tx.ExecContext(f.ctx, `UPDATE installation_maintenance SET enabled=$1`, enabled)
+				require.NoError(t, err)
+				_, err = tx.ExecContext(f.ctx, `INSERT INTO installation_maintenance_events(revision,enabled,changed_by) VALUES(1,$1,$2)`, enabled, uuid.New())
+				require.NoError(t, err)
+			})
+			_, err = provider.Up(f.ctx)
+			require.NoError(t, err)
+			state, err := ReadInstallationMaintenance(f.ctx, f.store)
+			require.NoError(t, err)
+			want := MaintenanceOff
+			if enabled {
+				want = MaintenancePause
+			}
+			require.Equal(t, enabled, state.Enabled)
+			require.Equal(t, want, state.Maintenance)
+			f.inTx(t, func(tx TxWithCommit) {
+				var audit string
+				require.NoError(t, tx.QueryRowContext(f.ctx, `SELECT maintenance FROM installation_maintenance_events WHERE revision=1`).Scan(&audit))
+				require.Equal(t, want, audit)
+			})
+			_, err = UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), state.Revision, InstallationMaintenanceChange{Maintenance: ref.Ref(MaintenanceDrain)})
+			require.NoError(t, err)
+			_, err = provider.DownTo(f.ctx, 58)
+			require.ErrorContains(t, err, "switch maintenance to pause or off")
+			state, err = ReadInstallationMaintenance(f.ctx, f.store)
+			require.NoError(t, err)
+			require.Equal(t, MaintenanceDrain, state.Maintenance)
+		})
+	}
+}
+
+func TestMaintenanceLevelDowngradeWaitsForPolicyWriter(t *testing.T) {
+	f := newQueueModelFixture(t)
+	raw, err := embedMigrations.ReadFile("migrations/000059_maintenance_levels.sql")
+	require.NoError(t, err)
+	_, down, found := strings.Cut(string(raw), "-- +goose Down")
+	require.True(t, found)
+	writer, err := f.store.BeginTx(f.ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = writer.Rollback() }()
+	_, err = writer.ExecContext(f.ctx, `UPDATE installation_maintenance SET maintenance='drain',enabled=true WHERE singleton`)
+	require.NoError(t, err)
+	downgrade, err := f.store.BeginTx(f.ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = downgrade.Rollback() }()
+	done := make(chan error, 1)
+	go func() { _, err := downgrade.ExecContext(f.ctx, down); done <- err }()
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := f.store.(*databaser).DB.QueryRowContext(f.ctx, `SELECT count(*) FROM pg_locks WHERE relation='installation_maintenance'::regclass AND NOT granted`).Scan(&waiting)
+		return err == nil && waiting > 0
+	}, 3*time.Second, 10*time.Millisecond, "the downgrade waits for the policy writer before checking its value")
+	require.NoError(t, writer.Commit())
+	require.ErrorContains(t, <-done, "switch maintenance to pause or off")
+	require.NoError(t, downgrade.Rollback())
+	state, err := ReadInstallationMaintenance(f.ctx, f.store)
+	require.NoError(t, err)
+	require.Equal(t, MaintenanceDrain, state.Maintenance)
 }

@@ -159,3 +159,28 @@ Use `verify-full` and `PGSSLROOTCERT` for certificate and hostname verification.
 Invalid modes fail during database initialization, before the API starts.
 These are startup settings, so restart the component after changing them.
 See the [database TLS guide](https://docs.stellwerk.dev/platform-orchestrator/docs/configure/database-tls/) for Helm examples and certificate handling.
+
+## Maintenance levels
+
+`GET /platform-settings/deployments` and the internal policy read include
+`maintenance: off | drain | pause`. `enabled` stays true in both maintenance
+levels for older clients. `PUT` accepts a level or legacy `enabled`, alongside
+optional `job_runners_retired`. It rejects both level and alias together. Every
+change retains the existing permission, origin and `If-Match` checks and advances
+the shared revision. Legacy `enabled: true` selects `pause`.
+
+Both maintenance levels refuse new ordinary Deployments, plans, saved-plan
+applies, destroys, observations and queue entries. Previously accepted queue
+items and existing pipeline controls/results still continue. In `drain`, a
+plugin dispatch can create its next Deployment only after Core verifies its
+recorded active operation and exact fence. No principal type, request flag or
+client-supplied dispatch metadata grants that exception. `pause` also refuses
+those plugin continuations. Job Runner retirement takes precedence in all
+levels. Dry runs remain available for post-upgrade smoke checks.
+
+For subsequent coordinated upgrades: select drain, settle open Rollouts and wait
+for Core's maintenance status to say Ready, upgrade, test a dry run, then select
+off. Upgrade DP and Core before Rollouts and Console; old peers see enabled and
+pause safely. The upgrade into this feature still requires settling Rollouts
+before enabling legacy maintenance. Unconfirmed pre-drain Rollout commands may
+require returning to off to reconcile and cancel safely before draining again.

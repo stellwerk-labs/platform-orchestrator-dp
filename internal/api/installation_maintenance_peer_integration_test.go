@@ -46,13 +46,14 @@ func TestMaintenanceDataPlanePeer(t *testing.T) {
 	app.GET("/internal/installation-maintenance", s.getInternalInstallationMaintenance)
 	app.PUT("/test/maintenance", func(c echo.Context) error {
 		var body struct {
-			Enabled  bool  `json:"enabled"`
-			Revision int64 `json:"revision"`
+			Enabled     *bool   `json:"enabled"`
+			Maintenance *string `json:"maintenance"`
+			Revision    int64   `json:"revision"`
 		}
 		if err := json.NewDecoder(c.Request().Body).Decode(&body); err != nil {
 			return err
 		}
-		value, err := model.UpdateInstallationMaintenance(c.Request().Context(), store, uuid.New(), body.Revision, model.InstallationMaintenanceChange{Enabled: &body.Enabled})
+		value, err := model.UpdateInstallationMaintenance(c.Request().Context(), store, uuid.New(), body.Revision, model.InstallationMaintenanceChange{Enabled: body.Enabled, Maintenance: body.Maintenance})
 		if err != nil {
 			return err
 		}

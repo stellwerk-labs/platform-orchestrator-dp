@@ -67,6 +67,10 @@ func TestExternalRollbackLegacyReplayAndUnambiguousAdoption(t *testing.T) {
 	testExternalDeploymentHTTPAdapterRollback(t, model.DeploymentStatusFailed, externalRollbackLegacy)
 }
 
+func TestExternalDeploymentDrainUsesVerifiedContinuation(t *testing.T) {
+	testExternalDeploymentHTTPAdapterRollback(t, model.DeploymentStatusSucceeded, externalMaintenanceDrain)
+}
+
 type externalRollbackScenario uint8
 
 const (
@@ -76,6 +80,7 @@ const (
 	externalRollbackLegacy
 	externalPipelineOneResponse
 	externalTargetContinuity
+	externalMaintenanceDrain
 )
 
 func testExternalDeploymentHTTPAdapterRollback(t *testing.T, forwardStatus model.DeploymentStatus, scenario externalRollbackScenario) {
@@ -369,6 +374,19 @@ func testExternalDeploymentHTTPAdapterRollback(t *testing.T, forwardStatus model
 	changedPlan := do(bodyBytes, assertion, dispatchID)
 	require.Equal(t, http.StatusConflict, changedPlan.Code, changedPlan.Body.String())
 	targetDigest.Store("")
+	if scenario == externalMaintenanceDrain {
+		_, err := model.UpdateInstallationMaintenance(ctx, store, uuid.New(), 1, model.InstallationMaintenanceChange{Maintenance: ref.Ref(model.MaintenancePause)})
+		require.NoError(t, err)
+		pausedClaims := claims
+		pausedClaims.RequestID = "dispatch-paused"
+		pausedAssertion, err := plugincontext.Sign(privateKey, pausedClaims, now)
+		require.NoError(t, err)
+		refused := do(bodyBytes, pausedAssertion, pausedClaims.RequestID)
+		require.Equal(t, http.StatusServiceUnavailable, refused.Code, refused.Body.String())
+		require.Contains(t, refused.Body.String(), systemMaintenanceCode)
+		_, err = model.UpdateInstallationMaintenance(ctx, store, uuid.New(), 2, model.InstallationMaintenanceChange{Maintenance: ref.Ref(model.MaintenanceDrain)})
+		require.NoError(t, err)
+	}
 	runnerReads.Store(0)
 	created := do(bodyBytes, assertion, dispatchID)
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
@@ -381,6 +399,10 @@ func testExternalDeploymentHTTPAdapterRollback(t *testing.T, forwardStatus model
 	require.Equal(t, model.DeploymentModeDeploy, deployment.Mode)
 	require.Equal(t, targetVersionUUID, deployment.ModuleArtifacts[0].VersionUUID)
 	verifyExternalMutationRunnerResponse(t, externalRollbackFixture{ctx: ctx, store: store, orgID: orgID, deployment: deployment, runnerReads: &runnerReads}, scenario)
+	if scenario == externalMaintenanceDrain {
+		require.Equal(t, http.StatusCreated, created.Code, "verified Core continuation reaches ordinary deployment storage in drain")
+		return
+	}
 	if scenario == externalPipelineOneResponse {
 		require.NotEmpty(t, deployment.EncryptedLogsRecipient.Or(""))
 		terminalTx, err := store.BeginTx(ctx, nil)

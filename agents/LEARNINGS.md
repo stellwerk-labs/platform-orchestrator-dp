@@ -237,3 +237,10 @@ Replacing a condition with `false` often leaves a variable unused, and the "fail
 ## 2026-12-03: `init` on the Kubernetes backend creates an empty state
 
 Initializing the Kubernetes backend creates the `tfstate-default-<suffix>` secret with an empty state when none exists. A check that only initializes and reads therefore leaves a secret behind; assert the resources in the state, not the secret's absence.
+
+
+## 2026-12-04: Final RC maintenance, Codex
+
+New worktrees need make generate before API tests because baseline mocks are ignored. Native PostgreSQL16 on a private Unix socket avoids train-stack ports. Use the CI-pinned golangci-lint2.11.4 and GOTOOLCHAIN=go1.26.11 together; an unpinned Go1.27 stdlib crashes the older linter.
+
+Exact CI linter for this repository: golangci-lint 2.11.4. Read each workflow independently; CP and DP use different versions. Do not run golangci-lint processes concurrently, its global lock is shared across worktrees.

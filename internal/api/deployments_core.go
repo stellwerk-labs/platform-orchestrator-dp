@@ -262,6 +262,9 @@ func CreateDeploymentWithOptions(
 	params.EncryptedOutputsRecipient = opt.OfRef(encryptedOutputsRecipient)
 	params.EncryptedLogsRecipient = opt.OfRef(encryptedLogsRecipient)
 	params.RunnerLogLevel = string(ref.DerefOr(runnerLogLevel, DeploymentCreateBodyRunnerLogLevelInfo))
+	if options.Admission != nil {
+		params.MaintenanceAdmission = options.Admission.maintenanceAdmission
+	}
 	d, err := db.CreateDeployment(ctx, tx, orgId, projectId, envId, params)
 	if err != nil {
 		return nil, nil, nil, errors.Wrap(err, "failed to create deployment")

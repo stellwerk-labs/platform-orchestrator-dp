@@ -62,6 +62,7 @@ type OrdinaryDeploymentAdmissionService struct {
 }
 
 type OrdinaryDeploymentAdmissionAttempt struct {
+	maintenanceAdmission            model.DeploymentAdmissionClass
 	nativeAdmissionWatermark        *platformorchestratorcp.NativeAdmissionWatermark
 	nativeTarget                    *platformorchestratorcp.NativeExecutionTargetReference
 	ExternalDispatch                *model.ExternalAdmissionDispatch

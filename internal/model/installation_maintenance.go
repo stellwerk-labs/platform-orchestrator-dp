@@ -10,12 +10,30 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	MaintenanceOff   = "off"
+	MaintenanceDrain = "drain"
+	MaintenancePause = "pause"
+)
+
+// DeploymentAdmissionClass comes only from the admission boundary that verified
+// the durable operation. The zero value always means new work.
+type DeploymentAdmissionClass uint8
+
+const (
+	AdmissionNewWork DeploymentAdmissionClass = iota
+	AdmissionContinuation
+)
+
+var ErrMaintenanceLevel = errors.New("provide maintenance off, drain or pause, or legacy enabled, but not both")
+
 var ErrSystemMaintenance = errors.New("the installation is in maintenance mode. Existing deployments continue; new requests are not accepted")
 var ErrSettingsRevision = errors.New("installation settings changed; reload before saving")
 var ErrJobRunnerRetirementIrreversible = errors.New("job Runner retirement cannot be undone")
 
 type InstallationMaintenance struct {
-	Enabled bool `json:"enabled"`
+	Maintenance string `json:"maintenance"`
+	Enabled     bool   `json:"enabled"`
 	// JobRunnersRetired refuses every new Deployment on a job Runner, for good.
 	JobRunnersRetired bool       `json:"job_runners_retired"`
 	Revision          int64      `json:"revision"`
@@ -132,14 +150,14 @@ func ReadDeploymentSettings(ctx context.Context, db Databaser) (DeploymentSettin
 
 func readInstallationMaintenance(ctx context.Context, tx Tx) (InstallationMaintenance, error) {
 	var out InstallationMaintenance
-	err := tx.QueryRowContext(ctx, `SELECT enabled,job_runners_retired,revision,updated_at,updated_by,
+	err := tx.QueryRowContext(ctx, `SELECT maintenance,enabled,job_runners_retired,revision,updated_at,updated_by,
       (SELECT count(*) FROM deployments WHERE status='executing'),
       (SELECT count(*) FROM (`+jobRunnerDeploymentIDs+`) job),
       (SELECT count(*) FROM environment_deployment_queue WHERE state='queued'),
       (SELECT count(*) FROM runner_job_reservations WHERE released_at IS NULL),
       (SELECT count(*) FROM deployment_admission_receipts WHERE core_settled_at IS NULL),
       (SELECT count(*) FROM deployments WHERE status='executing' AND mode='observation')
-      FROM installation_maintenance WHERE singleton`).Scan(&out.Enabled, &out.JobRunnersRetired, &out.Revision, &out.UpdatedAt, &out.UpdatedBy,
+      FROM installation_maintenance WHERE singleton`).Scan(&out.Maintenance, &out.Enabled, &out.JobRunnersRetired, &out.Revision, &out.UpdatedAt, &out.UpdatedBy,
 		&out.Executing, &out.JobRunnerDeployments, &out.Queued, &out.Runners, &out.Admissions, &out.Observations)
 	return out, err
 }
@@ -147,11 +165,26 @@ func readInstallationMaintenance(ctx context.Context, tx Tx) (InstallationMainte
 // InstallationMaintenanceChange is a write to the deployment settings; a nil
 // field keeps its value.
 type InstallationMaintenanceChange struct {
+	Maintenance       *string
 	Enabled           *bool
 	JobRunnersRetired *bool
 }
 
 func UpdateInstallationMaintenance(ctx context.Context, db Databaser, actor uuid.UUID, revision int64, change InstallationMaintenanceChange) (InstallationMaintenance, error) {
+	level := change.Maintenance
+	if level != nil && change.Enabled != nil {
+		return InstallationMaintenance{}, ErrMaintenanceLevel
+	}
+	if level != nil && *level != MaintenanceOff && *level != MaintenanceDrain && *level != MaintenancePause {
+		return InstallationMaintenance{}, ErrMaintenanceLevel
+	}
+	if change.Enabled != nil {
+		mapped := MaintenanceOff
+		if *change.Enabled {
+			mapped = MaintenancePause
+		}
+		level = &mapped
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return InstallationMaintenance{}, err
@@ -170,13 +203,14 @@ func UpdateInstallationMaintenance(ctx context.Context, db Databaser, actor uuid
 		return InstallationMaintenance{}, ErrJobRunnerRetirementIrreversible
 	}
 	var enabled bool
-	if err := tx.QueryRowContext(ctx, `UPDATE installation_maintenance SET enabled=COALESCE($1,enabled),job_runners_retired=COALESCE($2,job_runners_retired),
- revision=revision+1,updated_at=statement_timestamp(),updated_by=$3 WHERE singleton RETURNING revision,enabled,job_runners_retired`,
-		change.Enabled, change.JobRunnersRetired, actor).Scan(&current, &enabled, &retired); err != nil {
+	var maintenance string
+	if err := tx.QueryRowContext(ctx, `UPDATE installation_maintenance SET maintenance=COALESCE($1,maintenance),enabled=COALESCE($1<>'off',enabled),job_runners_retired=COALESCE($2,job_runners_retired),
+ revision=revision+1,updated_at=statement_timestamp(),updated_by=$3 WHERE singleton RETURNING revision,enabled,job_runners_retired,maintenance`,
+		level, change.JobRunnersRetired, actor).Scan(&current, &enabled, &retired, &maintenance); err != nil {
 		return InstallationMaintenance{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO installation_maintenance_events(revision,enabled,job_runners_retired,changed_by) VALUES($1,$2,$3,$4)`,
-		current, enabled, retired, actor); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO installation_maintenance_events(revision,enabled,job_runners_retired,changed_by,maintenance) VALUES($1,$2,$3,$4,$5)`,
+		current, enabled, retired, actor, maintenance); err != nil {
 		return InstallationMaintenance{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -190,9 +224,10 @@ func UpdateInstallationMaintenance(ctx context.Context, db Databaser, actor uuid
 // It never locks queue/deployment rows, so it cannot invert their lock order.
 // jobRunner is the job Runner the new Deployment runs on; it is empty for a
 // native target and for a request that waits in the queue for its Runner.
-func requireDeploymentAcceptance(ctx context.Context, tx Tx, queueID uuid.UUID, org, project, env string, environmentID, actor uuid.UUID, mode DeploymentMode, jobRunner string) error {
+func requireDeploymentAcceptance(ctx context.Context, tx Tx, queueID uuid.UUID, org, project, env string, environmentID, actor uuid.UUID, mode DeploymentMode, jobRunner string, admission DeploymentAdmissionClass) error {
 	var enabled, retired bool
-	if err := tx.QueryRowContext(ctx, `SELECT enabled,job_runners_retired FROM installation_maintenance WHERE singleton FOR SHARE`).Scan(&enabled, &retired); err != nil {
+	var level string
+	if err := tx.QueryRowContext(ctx, `SELECT enabled,job_runners_retired,maintenance FROM installation_maintenance WHERE singleton FOR SHARE`).Scan(&enabled, &retired, &level); err != nil {
 		return err
 	}
 	if retired && jobRunner != "" {
@@ -200,7 +235,7 @@ func requireDeploymentAcceptance(ctx context.Context, tx Tx, queueID uuid.UUID, 
 			"Runner '%s' is a job Runner, and job Runners are retired in this installation; hand the Environment over to a native agent: POST /orgs/%s/projects/%s/envs/%s/hand-over-runner (octl environments hand-over-runner %s %s --runner <agent> --reason <text>)",
 			jobRunner, org, project, env, project, env))
 	}
-	if !enabled {
+	if !enabled || level == MaintenanceDrain && admission == AdmissionContinuation {
 		return nil
 	}
 	if queueID != uuid.Nil {
