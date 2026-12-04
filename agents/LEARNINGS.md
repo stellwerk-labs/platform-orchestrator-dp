@@ -244,3 +244,8 @@ Initializing the Kubernetes backend creates the `tfstate-default-<suffix>` secre
 New worktrees need make generate before API tests because baseline mocks are ignored. Native PostgreSQL16 on a private Unix socket avoids train-stack ports. Use the CI-pinned golangci-lint2.11.4 and GOTOOLCHAIN=go1.26.11 together; an unpinned Go1.27 stdlib crashes the older linter.
 
 Exact CI linter for this repository: golangci-lint 2.11.4. Read each workflow independently; CP and DP use different versions. Do not run golangci-lint processes concurrently, its global lock is shared across worktrees.
+
+
+## 2026-12-04: Native application retry contract
+
+- The same published bootstrap task passes with receipt and fails with either other retry mode even if it is present in the Runner catalogue.

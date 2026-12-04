@@ -173,6 +173,29 @@ func TestNativeQualificationRefusesIncompleteAndIncompatibleInventory(t *testing
 	require.ErrorContains(t, err, "cost estimation")
 }
 
+func TestNativeQualificationRequiresReceiptForPublishedPostApplyTool(t *testing.T) {
+	runner := qualifiedNativeRunner(t)
+	definition, err := publishedPipeline(publishedRecipeFixture(t), model.DeploymentModeDeploy)
+	require.NoError(t, err)
+	config, err := runner.RunnerConfiguration.AsNativeAgentRunnerConfiguration()
+	require.NoError(t, err)
+	tools := config.NativeExecution.Tools
+	bootstrap := slices.IndexFunc(tools, func(tool cp.RunnerExecutionTool) bool { return tool.Id == string(p.BootstrapDatabase) })
+	require.GreaterOrEqual(t, bootstrap, 0)
+	for _, retry := range []cp.RunnerExecutionToolRetry{cp.RunnerExecutionToolRetryUnsafe, cp.RunnerExecutionToolRetryReadOnly} {
+		t.Run(string(retry), func(t *testing.T) {
+			tools[bootstrap].Retry = retry
+			require.NoError(t, runner.RunnerConfiguration.FromNativeAgentRunnerConfiguration(config))
+			_, err := nativeExecutionTarget(runner.OrgId, runner.Id, runner, model.DeploymentModeDeploy, definition)
+			require.ErrorContains(t, err, "selected native task phase or retry contract changed")
+		})
+	}
+	tools[bootstrap].Retry = cp.RunnerExecutionToolRetryReceipt
+	require.NoError(t, runner.RunnerConfiguration.FromNativeAgentRunnerConfiguration(config))
+	_, err = nativeExecutionTarget(runner.OrgId, runner.Id, runner, model.DeploymentModeDeploy, definition)
+	require.NoError(t, err)
+}
+
 // withStateGuard is the agent announcing the state guard capability.
 func withStateGuard(t *testing.T, runner cp.Runner) cp.Runner {
 	t.Helper()

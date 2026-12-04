@@ -274,3 +274,8 @@ The Data Plane suite builds the Data Plane from source, already has real Core ad
 Add off/drain/pause with checked enabled alias and audited migration. Only a private admission class, assigned after exact Core dispatch authorization, permits plugin continuation. New ordinary work stays blocked; retirement always wins.
 
 The downgrade takes ACCESS EXCLUSIVE on the policy table before checking drain, preventing an operator write between the refusal check and column removal.
+
+
+## 2026-12-04: Native application retry contract
+
+- Keep the Data Plane admission refusal for historical unsafe or read-only native post-Apply tools.
