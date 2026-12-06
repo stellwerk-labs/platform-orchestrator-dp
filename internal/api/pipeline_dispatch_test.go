@@ -279,11 +279,48 @@ func TestPublishedRecipeCarriesTheStateGuardAsTheSignedFact(t *testing.T) {
 	var command pipelineCommand
 	require.NoError(t, json.Unmarshal(signed.Payload, &command))
 	require.Equal(t, &pipelineStateGuard{StepID: "guard", RecordedResources: true}, command.StateGuard)
-	require.Equal(t, []pipelineCommandStep{{ID: "validate", ToolID: "validate-manifest", Parameters: json.RawMessage(`{}`)}}, command.Steps)
+	require.Equal(t, []pipelineCommandStep{{ID: "validate", ToolID: "validate-manifest-schema-v1", Parameters: json.RawMessage(`{}`)}}, command.Steps)
 	require.Contains(t, command.RequiredCapabilities, model.StateGuardCapability)
 
 	plan, err := publishedPipeline(version, model.DeploymentModeDeployPlan)
 	require.NoError(t, err)
 	_, holds = model.StateGuardHolds(*plan)
 	require.False(t, holds, "a Plan of the recipe holds")
+}
+
+func TestApprovalToolsCompileToOneGate(t *testing.T) {
+	for _, test := range []struct {
+		tool, legacy, wantMode string
+	}{
+		{tool: "manual-approval", wantMode: "local"},
+		{tool: "manual-approval", legacy: "cost_non_increasing", wantMode: "local"},
+		{tool: "cost-increase", wantMode: "cost_non_increasing"},
+		{tool: "cost-increase", legacy: "local", wantMode: "local"},
+		{legacy: "cost_non_increasing", wantMode: "cost_non_increasing"},
+		{wantMode: "local"},
+	} {
+		definition := model.PipelineDefinition{Strategy: model.PipelineReviewed}
+		if test.tool != "" {
+			definition.Steps = []model.PipelineStep{{ID: "gate", ToolID: test.tool, Phase: "plan_check"}}
+		}
+		if test.legacy != "" {
+			definition.Approval = &model.PipelineApproval{Mode: test.legacy}
+		}
+		require.Equal(t, test.wantMode, pipelineApprovalMode(definition), "%+v", test)
+		require.Empty(t, wirePipelineSteps(definition), "%+v", test)
+	}
+}
+
+func TestManifestToolDispatchPreservesFrozenHandler(t *testing.T) {
+	legacy, err := model.ResolvePipeline(&model.PipelineSelection{ID: model.PipelineReviewed, Version: 1}, model.DeploymentModeDeploy)
+	require.NoError(t, err)
+	require.Equal(t, "validate-manifest", wirePipelineSteps(*legacy)[0].ToolID)
+	current, err := model.ResolvePipeline(&model.PipelineSelection{ID: model.PipelineReviewed, Version: model.CurrentReviewedPipelineVersion}, model.DeploymentModeDeploy)
+	require.NoError(t, err)
+	require.Equal(t, "validate-manifest-schema-v1", wirePipelineSteps(*current)[0].ToolID)
+	legacy.PipelineID = "published"
+	legacy.RequiredCapabilities = []string{"local.exec"}
+	require.Equal(t, "validate-manifest", wirePipelineSteps(*legacy)[0].ToolID)
+	legacy.RequiredCapabilities = []string{manifestValidationCapability, "local.exec"}
+	require.Equal(t, "validate-manifest-schema-v1", wirePipelineSteps(*legacy)[0].ToolID)
 }

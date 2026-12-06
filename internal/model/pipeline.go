@@ -94,13 +94,22 @@ func PipelineDefinitions() []PipelineDefinition {
 	pre := PipelineStep{ID: "validate-manifest", ToolID: "validate-manifest", Phase: "pre_plan", Parameters: json.RawMessage(`{}`)}
 	check := PipelineStep{ID: "resource-policy", ToolID: "resource-policy", Phase: "plan_check", Parameters: json.RawMessage(`{}`)}
 	post := PipelineStep{ID: "bootstrap-lost-ack", ToolID: "bootstrap-lost-ack", Phase: "post_apply", Parameters: json.RawMessage(`{}`)}
+	approval := PipelineStep{ID: "manual-approval", ToolID: "manual-approval", Phase: "plan_check", Parameters: json.RawMessage(`{}`)}
 	guard := PipelineStep{ID: StateGuardTool, ToolID: StateGuardTool, Phase: "pre_plan", Parameters: json.RawMessage(`{}`)}
 	return []PipelineDefinition{
 		{ID: PipelineDefault, Version: 1, Name: "Apply", Strategy: PipelineApply, Steps: []PipelineStep{}},
 		{ID: PipelineDefault, Version: guardedDefaultVersion, Name: "Apply", Strategy: PipelineApply, Steps: []PipelineStep{guard}},
 		{ID: PipelineReviewed, Version: 1, Name: "Plan and approval", Strategy: PipelineReviewed, Steps: []PipelineStep{pre, check}},
+		{ID: PipelineReviewed, Version: CurrentReviewedPipelineVersion, Name: "Plan and approval", Strategy: PipelineReviewed, Steps: []PipelineStep{pre, approval}},
 		{ID: "reviewed-bootstrap", Version: 1, Name: "Plan, approval and database bootstrap", Strategy: PipelineReviewed, Steps: []PipelineStep{pre, check, post}},
 	}
+}
+
+const CurrentReviewedPipelineVersion = 2
+
+// RetiredBuiltinPipeline reports older recipes retained for accepted executions.
+func RetiredBuiltinPipeline(id string, version int) bool {
+	return id == "reviewed-bootstrap" || id == PipelineReviewed && version == 1
 }
 
 // guardedDefaultVersion of the built-in default adds the state guard. Runners

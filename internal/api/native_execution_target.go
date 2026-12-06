@@ -75,9 +75,18 @@ func nativeExecutionTarget(org, runnerID string, runner cp.Runner, mode model.De
 	return target, nil
 }
 
+const manifestValidationCapability = "manifest.validate.v1"
+const manifestValidationTool = "validate-manifest"
+const curlTool = "curl"
+
+func pipelineApprovalTool(id string) bool {
+	return id == "manual-approval" || id == "cost-increase"
+}
+
 func qualifyNativeTools(definition *model.PipelineDefinition, tools []cp.RunnerExecutionTool, available []string) error {
 	for _, step := range definition.Steps {
-		if step.ToolID == model.StateGuardTool {
+		if step.ToolID == model.StateGuardTool || pipelineApprovalTool(step.ToolID) || step.ToolID == curlTool ||
+			step.ToolID == manifestValidationTool && slices.Contains(definition.RequiredCapabilities, manifestValidationCapability) {
 			continue // built into the agent, not an installed tool
 		}
 		index := slices.IndexFunc(tools, func(tool cp.RunnerExecutionTool) bool { return tool.Id == step.ToolID })

@@ -373,11 +373,17 @@ func (p *PipelineDispatcher) buildCommand(ctx context.Context, tx model.Tx, dep 
 	if err != nil {
 		return nil, err
 	}
-	var input map[string]any
+	var input map[string]json.RawMessage
 	if err = json.Unmarshal(manifest, &input); err != nil {
 		return nil, err
 	}
-	input["environment_id"] = dep.DeploymentEnvUuid.String()
+	if input == nil {
+		return nil, model.NewErrBadRequest("deployment manifest must be an object")
+	}
+	input["environment_id"], err = json.Marshal(dep.DeploymentEnvUuid)
+	if err != nil {
+		return nil, err
+	}
 	taskManifest, err := json.Marshal(input)
 	if err != nil {
 		return nil, err
@@ -440,12 +446,48 @@ type pipelineCommandStep struct {
 	Parameters json.RawMessage `json:"parameters"`
 }
 
-func wirePipelineSteps(steps []model.PipelineStep) []pipelineCommandStep {
-	result := make([]pipelineCommandStep, 0, len(steps))
-	for _, step := range steps {
-		if step.ToolID != model.StateGuardTool {
-			result = append(result, pipelineCommandStep{ID: step.ID, ToolID: step.ToolID, Parameters: step.Parameters})
+// Effective approval uses one durable gate. Explicit human review takes
+// precedence when a recipe also supplies a conditional approval setting.
+func pipelineApprovalMode(definition model.PipelineDefinition) string {
+	mode := ""
+	if definition.Approval != nil {
+		mode = definition.Approval.Mode
+	}
+	for _, step := range definition.Steps {
+		if step.ToolID == "manual-approval" {
+			return "local"
 		}
+		if step.ToolID == "cost-increase" && mode == "" {
+			mode = "cost_non_increasing"
+		}
+	}
+	if mode != "" {
+		return mode
+	}
+	if definition.Strategy == model.PipelineReviewed || definition.IntendedStrategy == model.PipelineReviewed {
+		return "local"
+	}
+	return ""
+}
+
+func wirePipelineSteps(definition model.PipelineDefinition) []pipelineCommandStep {
+	result := make([]pipelineCommandStep, 0, len(definition.Steps))
+	builtinReview := definition.PipelineID == "" && definition.ID == model.PipelineReviewed && definition.Version == model.CurrentReviewedPipelineVersion
+	builtinManifest := builtinReview || slices.Contains(definition.RequiredCapabilities, manifestValidationCapability)
+	for _, step := range definition.Steps {
+		if step.ToolID == model.StateGuardTool || pipelineApprovalTool(step.ToolID) {
+			continue
+		}
+		toolID := step.ToolID
+		switch {
+		case toolID == manifestValidationTool && builtinManifest:
+			toolID = "validate-manifest-schema-v1"
+		case toolID == curlTool && step.Phase == pipelinePostApplyPhase:
+			toolID = "curl-post-deploy-v1"
+		case toolID == curlTool:
+			toolID = "curl-pre-deploy-v1"
+		}
+		result = append(result, pipelineCommandStep{ID: step.ID, ToolID: toolID, Parameters: step.Parameters})
 	}
 	return result
 }
@@ -500,7 +542,7 @@ func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definitio
 		EnvironmentID:        dep.DeploymentEnvUuid.String(),
 		IssuedAt:             now,
 		ExpiresAt:            now.Add(pipelineCommandTTL),
-		Steps:                wirePipelineSteps(definition.Steps),
+		Steps:                wirePipelineSteps(definition),
 		ToolsDigest:          tools,
 		RequiredCapabilities: definition.RequiredCapabilities,
 		StateGuard:           guard,
@@ -537,12 +579,10 @@ func (p *PipelineDispatcher) signCommand(dep *model.DeploymentSummary, definitio
 	if dep.NativeTarget != nil && logsRecipient != "" {
 		cmd.Request.EncryptedLogsRecipient = logsRecipient
 	}
-	if definition.Strategy == model.PipelineReviewed || definition.IntendedStrategy == model.PipelineReviewed {
-		cmd.Approval.Mode = "local"
-	}
 	if definition.Approval != nil {
 		cmd.Approval = *definition.Approval
 	}
+	cmd.Approval.Mode = pipelineApprovalMode(definition)
 	if definition.Strategy == nativeObservationStrategy {
 		cmd.Request.MetadataKey = ""
 		cmd.Request.EncryptedOutputsRecipient = ""

@@ -114,7 +114,7 @@ func pipelineCatalogueDefinitions(choices *publication.PipelineChoices, runner *
 func builtinPipelineDefinitions(runner *cp.Runner) []model.PipelineDefinition {
 	current := model.DefaultPipeline(runner != nil && runsStateGuard(*runner))
 	return slices.DeleteFunc(model.PipelineDefinitions(), func(definition model.PipelineDefinition) bool {
-		return definition.ID == current.ID && definition.Version != current.Version
+		return model.RetiredBuiltinPipeline(definition.ID, definition.Version) || definition.ID == current.ID && definition.Version != current.Version
 	})
 }
 

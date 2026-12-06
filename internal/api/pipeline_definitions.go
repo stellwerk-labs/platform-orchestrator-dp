@@ -109,6 +109,9 @@ func pipelineForRunner(runner cp.Runner, mode model.DeploymentMode, pinned *mode
 	}
 
 	if pinned != nil {
+		if protocol != string(cp.NativeTargetPipelineV2) && slices.ContainsFunc(pinned.Steps, func(step model.PipelineStep) bool { return step.ToolID == curlTool }) {
+			return nil, model.NewErrConflict("curl requires a native agent")
+		}
 		if _, guarded := model.StateGuardStep(pinned.Steps); guarded && !runsStateGuard(runner) {
 			return nil, model.NewErrConflict("selected Runner cannot run the state guard; it needs a native agent that announces " + model.StateGuardCapability)
 		}
@@ -340,6 +343,9 @@ func selectProjectPipeline(choices *p.PipelineChoices, requested *model.Pipeline
 	if effective == nil {
 		return nil, nil
 	}
+	if model.RetiredBuiltinPipeline(effective.ID, effective.Version) {
+		return nil, model.NewErrBadRequest("this built-in pipeline version is retired")
+	}
 	return model.ResolvePipeline(effective, mode)
 }
 func findPublishedPipelineChoice(choices *p.PipelineChoices, selection *model.PipelineSelection) *p.PublishedPipelineVersion {
@@ -376,12 +382,14 @@ func qualifyRecipeCapabilities(definition *model.PipelineDefinition, available [
 		return model.NewErrConflict("selected Runner does not support immutable project pipeline recipes")
 	}
 	required := []string{"pipeline.recipe.v1"}
-	tools := map[string]p.PipelineTool{}
-	for _, tool := range p.TrustedTools() {
-		tools[tool.Id] = tool
-	}
+	legacyBuiltin := definition.PipelineID == "" && model.RetiredBuiltinPipeline(definition.ID, definition.Version)
+	legacyFrozen := len(definition.RequiredCapabilities) > 0 && !slices.Contains(definition.RequiredCapabilities, manifestValidationCapability)
 	for _, step := range definition.Steps {
-		required = append(required, tools[step.ToolID].RequiredCapabilities...)
+		if step.ToolID == manifestValidationTool && (legacyBuiltin || legacyFrozen) {
+			required = append(required, "local.exec")
+			continue
+		}
+		required = append(required, p.ToolRequirements(p.PipelineRecipeStepToolId(step.ToolID))...)
 	}
 	costRequirements, err := requiredPipelineCostCapabilities(definition, available)
 	if err != nil {

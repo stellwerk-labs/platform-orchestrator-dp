@@ -17,14 +17,11 @@ func qualifiedNativeRunner(t *testing.T) cp.Runner {
 	t.Helper()
 	id := uuid.MustParse("11111111-1111-4111-8111-111111111111")
 	protocols := []string{"stellwerk.pipeline/v2", "stellwerk.pipeline.plan-apply/v2"}
-	capabilities := []string{"pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local"}
-	tools := []cp.RunnerExecutionTool{}
-	for _, tool := range p.TrustedTools() {
-		retry := cp.RunnerExecutionToolRetryReadOnly
-		if tool.Phase == "post_apply" {
-			retry = cp.RunnerExecutionToolRetryReceipt
-		}
-		tools = append(tools, cp.RunnerExecutionTool{Id: tool.Id, Name: tool.Name, Phase: cp.RunnerExecutionToolPhase(tool.Phase), Retry: retry, RequiredCapabilities: tool.RequiredCapabilities})
+	capabilities := []string{"pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local", manifestValidationCapability}
+	tools := []cp.RunnerExecutionTool{
+		{Id: "validate-manifest", Name: "Legacy validation", Phase: cp.RunnerExecutionToolPhase("pre_plan"), Retry: cp.RunnerExecutionToolRetryReadOnly, RequiredCapabilities: []string{"local.exec"}},
+		{Id: "resource-policy", Name: "Historical resource policy", Phase: cp.RunnerExecutionToolPhase("plan_check"), Retry: cp.RunnerExecutionToolRetryReadOnly, RequiredCapabilities: []string{"local.exec", "artifacts.read"}},
+		{Id: "bootstrap-database", Name: "Historical bootstrap", Phase: cp.RunnerExecutionToolPhase("post_apply"), Retry: cp.RunnerExecutionToolRetryReceipt, RequiredCapabilities: []string{"local.exec", "database.local"}},
 	}
 	config := cp.NativeAgentRunnerConfiguration{
 		Type:               "native-agent",
@@ -233,4 +230,39 @@ func TestDefaultPipelineCarriesTheStateGuardOnlyToAnnouncingAgents(t *testing.T)
 		require.Len(t, listed, 1, test.name)
 		require.Equal(t, test.version, listed[0].Version, test.name)
 	}
+}
+
+func TestNativeQualificationRequiresBuiltinManifestSchemaForNewAdmission(t *testing.T) {
+	runner := qualifiedNativeRunner(t)
+	config, err := runner.RunnerConfiguration.AsNativeAgentRunnerConfiguration()
+	require.NoError(t, err)
+	config.Capabilities = &[]string{"pipeline.recipe.v1", "local.exec"}
+	require.NoError(t, runner.RunnerConfiguration.FromNativeAgentRunnerConfiguration(config))
+	definition := model.PipelineDefinition{Steps: []model.PipelineStep{{ID: "manifest", ToolID: "validate-manifest", Phase: "pre_plan"}}}
+	_, err = nativeExecutionTarget(runner.OrgId, runner.Id, runner, model.DeploymentModeDeploy, &definition)
+	require.ErrorContains(t, err, manifestValidationCapability)
+	definition.RequiredCapabilities = []string{"local.exec", "pipeline.recipe.v1"}
+	_, err = nativeExecutionTarget(runner.OrgId, runner.Id, runner, model.DeploymentModeDeploy, &definition)
+	require.NoError(t, err, "accepted legacy recipes retain their operator-installed validator")
+}
+
+func TestNativeQualificationBindsCurlPhaseWithoutARegisteredExecutable(t *testing.T) {
+	runner := qualifiedNativeRunner(t)
+	config, err := runner.RunnerConfiguration.AsNativeAgentRunnerConfiguration()
+	require.NoError(t, err)
+	definition := model.PipelineDefinition{Steps: []model.PipelineStep{
+		{ID: "pre", ToolID: "curl", Phase: "pre_plan"},
+		{ID: "post", ToolID: "curl", Phase: "post_apply"},
+	}}
+	_, err = nativeExecutionTarget(runner.OrgId, runner.Id, runner, model.DeploymentModeDeploy, &definition)
+	require.ErrorContains(t, err, "pipeline.curl.v1")
+	capabilities := append(*config.Capabilities, "pipeline.curl.v1")
+	config.Capabilities = &capabilities
+	config.NativeExecution.Tools = nil
+	require.NoError(t, runner.RunnerConfiguration.FromNativeAgentRunnerConfiguration(config))
+	_, err = nativeExecutionTarget(runner.OrgId, runner.Id, runner, model.DeploymentModeDeploy, &definition)
+	require.NoError(t, err)
+	steps := wirePipelineSteps(definition)
+	require.Equal(t, "curl-pre-deploy-v1", steps[0].ToolID)
+	require.Equal(t, "curl-post-deploy-v1", steps[1].ToolID)
 }
