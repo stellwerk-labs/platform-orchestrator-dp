@@ -1,6 +1,7 @@
 package model
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -32,6 +33,32 @@ type PipelineStep struct {
 	Phase      string          `json:"phase"`
 	Parameters json.RawMessage `json:"parameters"`
 }
+
+// Keep parameters in the same form that recipe publication produces. PostgreSQL
+// JSONB can change key order and whitespace when a pinned pipeline is read back.
+func (s *PipelineStep) UnmarshalJSON(data []byte) error {
+	type wire PipelineStep
+	var decoded wire
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	if len(decoded.Parameters) > 0 {
+		var parameters any
+		decoder := json.NewDecoder(bytes.NewReader(decoded.Parameters))
+		decoder.UseNumber()
+		if err := decoder.Decode(&parameters); err != nil {
+			return err
+		}
+		canonical, err := json.Marshal(parameters)
+		if err != nil {
+			return err
+		}
+		decoded.Parameters = canonical
+	}
+	*s = PipelineStep(decoded)
+	return nil
+}
+
 type PipelineApproval struct {
 	Mode          string `json:"mode"`
 	PolicyID      string `json:"policy_id,omitempty"`

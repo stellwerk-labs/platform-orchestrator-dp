@@ -4,6 +4,7 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -28,6 +29,8 @@ func TestDeploymentAdmissionJournalSerializesOutcomeAndRetainsReceipts(t *testin
 
 	intent := testDeploymentAdmissionIntent()
 	intent.NativeTarget = testNativeTarget()
+	intent.Pipeline = &PipelineDefinition{Steps: []PipelineStep{{ID: "post-http", ToolID: "curl", Phase: "post_apply",
+		Parameters: json.RawMessage(`{"query":{"id":"/deployment/id"},"timeout_seconds":5,"url":"https://owned.example/notify"}`)}}}
 	prepare, err := store.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	prepared, err := PrepareDeploymentAdmissionReceipt(ctx, prepare, intent)
@@ -106,7 +109,21 @@ func TestDeploymentAdmissionJournalSerializesOutcomeAndRetainsReceipts(t *testin
 	require.True(t, conflict)
 	require.NoError(t, conflicting.Rollback())
 
+	// Parameter changes remain conflicts even with the original digest.
+	changed = intent
+	changedPipeline := *intent.Pipeline
+	changedPipeline.Steps = []PipelineStep{intent.Pipeline.Steps[0]}
+	changedPipeline.Steps[0].Parameters = json.RawMessage(`{"query":{"id":"/deployment/id"},"timeout_seconds":6,"url":"https://owned.example/notify"}`)
+	changed.Pipeline = &changedPipeline
+	conflicting, err = store.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	_, err = PrepareDeploymentAdmissionReceipt(ctx, conflicting, changed)
+	_, conflict = IsErrConflict(err)
+	require.True(t, conflict)
+	require.NoError(t, conflicting.Rollback())
+
 	absentIntent := testDeploymentAdmissionIntent()
+	absentIntent.Pipeline = intent.Pipeline
 	absentPrepare, err := store.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	_, err = PrepareDeploymentAdmissionReceipt(ctx, absentPrepare, absentIntent)
