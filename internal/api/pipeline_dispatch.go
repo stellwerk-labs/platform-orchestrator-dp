@@ -449,13 +449,14 @@ type pipelineCommandStep struct {
 // Effective approval uses one durable gate. Explicit human review takes
 // precedence when a recipe also supplies a conditional approval setting.
 func pipelineApprovalMode(definition model.PipelineDefinition) string {
+	const localApprovalMode = "local"
 	mode := ""
 	if definition.Approval != nil {
 		mode = definition.Approval.Mode
 	}
 	for _, step := range definition.Steps {
 		if step.ToolID == "manual-approval" {
-			return "local"
+			return localApprovalMode
 		}
 		if step.ToolID == "cost-increase" && mode == "" {
 			mode = "cost_non_increasing"
@@ -465,7 +466,7 @@ func pipelineApprovalMode(definition model.PipelineDefinition) string {
 		return mode
 	}
 	if definition.Strategy == model.PipelineReviewed || definition.IntendedStrategy == model.PipelineReviewed {
-		return "local"
+		return localApprovalMode
 	}
 	return ""
 }
