@@ -55,9 +55,9 @@ func TestPublishedRecipeRequiresActualRunnerToolAndCostCapabilities(t *testing.T
 	require.NoError(t, err)
 	_, err = pipelineForRunner(recipeRunner(t), model.DeploymentModeDeploy, definition)
 	require.ErrorContains(t, err, "immutable project pipeline")
-	_, err = pipelineForRunner(recipeRunner(t, "pipeline.recipe.v1", "local.exec", "artifacts.read"), model.DeploymentModeDeploy, definition)
+	_, err = pipelineForRunner(recipeRunner(t, "pipeline.recipe.v1", "local.exec", "artifacts.read", manifestValidationCapability), model.DeploymentModeDeploy, definition)
 	require.ErrorContains(t, err, "database.local")
-	capabilities := []string{"pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local"}
+	capabilities := []string{"pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local", manifestValidationCapability}
 	_, err = pipelineForRunner(recipeRunner(t, capabilities...), model.DeploymentModeDeploy, definition)
 	require.NoError(t, err)
 	version.Definition.Cost = &struct {

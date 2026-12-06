@@ -83,7 +83,7 @@ func TestPublishedPipelineProducerDeclaresCapabilitiesRequiredByImporter(t *test
 	dep := &model.DeploymentSummary{Id: uuid.New(), OrgId: "org", RunnerId: "site", DeploymentEnvUuid: uuid.New()}
 	_, err = dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", nil, nil, "", nil)
 	require.ErrorContains(t, err, "not qualified", "a persisted recipe cannot dispatch without explicit negotiated authority")
-	_, err = pipelineForRunner(recipeRunner(t, "pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local"), model.DeploymentModeDeployPlan, definition)
+	_, err = pipelineForRunner(recipeRunner(t, "pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local", manifestValidationCapability), model.DeploymentModeDeployPlan, definition)
 	require.NoError(t, err)
 	raw, err := dispatcher.signCommand(dep, *definition, []byte("closure"), json.RawMessage(`{}`), "kubernetes", &pipelinePlanBase{BaseDeploymentID: uuid.Nil.String()}, nil, "", nil)
 	require.NoError(t, err)
@@ -95,13 +95,14 @@ func TestPublishedPipelineProducerDeclaresCapabilitiesRequiredByImporter(t *test
 	require.NoError(t, json.Unmarshal(envelope.Payload, &signed))
 	var command pipelineCommand
 	require.NoError(t, json.Unmarshal(signed.Payload, &command))
-	require.ElementsMatch(t, []string{"pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local"}, command.RequiredCapabilities)
+	require.ElementsMatch(t, []string{"pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local", manifestValidationCapability}, command.RequiredCapabilities)
 	require.Equal(t, version.PipelineId.String(), command.Recipe.ID)
 	require.Equal(t, 3, command.Recipe.Version)
 	require.Equal(t, version.Digest, command.Recipe.Digest)
 	require.Equal(t, expectedLocalApprovalMode, command.Approval.Mode)
 	require.Equal(t, "3", command.Approval.PolicyVersion)
 	require.Len(t, command.Steps, 3)
+	require.Equal(t, "validate-manifest-schema-v1", command.Steps[0].ToolID)
 }
 
 func TestNativeObservationCommandCannotCarryDeploymentPipelineEffects(t *testing.T) {

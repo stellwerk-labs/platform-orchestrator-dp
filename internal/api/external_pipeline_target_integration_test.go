@@ -196,7 +196,7 @@ func TestExternalResolverUsesDirectionalDefaultsAndRefusesNativeFallback(t *test
 			"type":                "kubernetes-agent",
 			"key":                 agent.Key,
 			"supported_protocols": []string{model.PipelineProtocol},
-			"capabilities":        []string{"pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local"},
+			"capabilities":        []string{"pipeline.recipe.v1", "local.exec", "artifacts.read", "database.local", manifestValidationCapability},
 			"max_parallel_jobs":   2,
 			"job":                 map[string]any{"namespace": "runner", "service_account": "runner"},
 		},

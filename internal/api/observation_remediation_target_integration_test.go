@@ -167,7 +167,7 @@ func TestObservationRemediationUsesOneRunnerForDefaultAndExplicitPipeline(t *tes
 			require.NoError(t, err)
 			reads := countedRunnerPeer(t, f.queueFixture, func(call int64) (cp.Runner, int) {
 				runner := cp.Runner{Id: queueRunner, OrgId: queueOrg}
-				assert.NoError(t, json.Unmarshal([]byte(`{"type":"kubernetes-agent","supported_protocols":["stellwerk.pipeline/v1"],"capabilities":["pipeline.recipe.v1","local.exec","artifacts.read","database.local"]}`), &runner.RunnerConfiguration))
+				assert.NoError(t, json.Unmarshal([]byte(`{"type":"kubernetes-agent","supported_protocols":["stellwerk.pipeline/v1"],"capabilities":["pipeline.recipe.v1","local.exec","artifacts.read","database.local","manifest.validate.v1"]}`), &runner.RunnerConfiguration))
 				assert.NoError(t, runner.StateStorageConfiguration.FromK8sStorageConfiguration(cp.K8sStorageConfiguration{Namespace: "first"}))
 				if call > 1 {
 					assert.NoError(t, runner.StateStorageConfiguration.FromS3StorageConfiguration(cp.S3StorageConfiguration{Bucket: "second"}))
