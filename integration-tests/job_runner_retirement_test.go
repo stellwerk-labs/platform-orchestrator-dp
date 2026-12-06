@@ -258,19 +258,18 @@ func retireJobRunners(t *testing.T, retired bool, status int) string {
 	return string(answer)
 }
 
-// unretireJobRunnersAfter clears the one-way switch when t ends, which only a
-// test may do: the shared stack's later tests still use job Runners. It waits
-// until Core mirrors the cleared switch, which a job Runner registration shows.
-// The switch is installation-wide, so this is safe only because the retirement
-// tests run one after another, never with t.Parallel.
+// Reset both disposable mirrors after testing the irreversible public switch.
+// Core deliberately refuses a cleared value from the Data Plane once retired.
 func unretireJobRunnersAfter(t *testing.T, control cp.ClientWithResponsesInterface, org string) {
 	t.Cleanup(func() {
 		ctx := context.Background()
-		database, err := hpostgresconnect.InitDatabase(ctx, &hpostgresconnect.Config{Logger: zaptest.NewLogger(t), ConnStr: os.Getenv("DB_CONNECTION_STRING")})
-		require.NoError(t, err)
-		defer func() { assert.NoError(t, database.Close()) }()
-		_, err = database.ExecContext(ctx, `UPDATE installation_maintenance SET job_runners_retired=false,revision=revision+1 WHERE singleton`)
-		require.NoError(t, err)
+		for _, name := range []string{"DB_CONNECTION_STRING", "CP_DB_CONNECTION_STRING"} {
+			database, err := hpostgresconnect.InitDatabase(ctx, &hpostgresconnect.Config{Logger: zaptest.NewLogger(t), ConnStr: os.Getenv(name)})
+			require.NoError(t, err)
+			defer func() { assert.NoError(t, database.Close()) }()
+			_, err = database.ExecContext(ctx, `UPDATE installation_maintenance SET job_runners_retired=false,revision=revision+1 WHERE singleton AND job_runners_retired`)
+			require.NoError(t, err)
+		}
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			registration := jobRunnerRegistration(t)
 			created, err := control.CreateRunnerWithResponse(ctx, org, registration)
