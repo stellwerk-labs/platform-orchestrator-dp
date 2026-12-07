@@ -20,7 +20,7 @@ def component(directory):
 class WorkflowTests(unittest.TestCase):
     def assert_publisher_buildx_policy(self, workflow):
         publishers = [job for job in re.split(r"(?m)^  [a-z][a-z0-9-]*:\n", workflow)[1:]
-                      if "oras cp --no-tty --from-oci-layout" in job]
+                      if "python3 scripts/server-publication.py publish" in job]
         self.assertEqual(len(publishers), 3)
         for job in publishers:
             steps = re.split(r"(?m)^      - name: ", job)[1:]
@@ -89,7 +89,7 @@ class WorkflowTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/ci.yaml").read_text()
         publishers = 0
         for job in re.split(r"(?m)^  [a-z][a-z0-9-]+:\n", workflow)[1:]:
-            if "oras cp --no-tty --from-oci-layout" not in job:
+            if "python3 scripts/server-publication.py publish" not in job:
                 continue
             publishers += 1
             self.assertIn("github.repository == 'stellwerk-labs/", job)
@@ -105,7 +105,7 @@ class WorkflowTests(unittest.TestCase):
             gate = job.index("bash scripts/check-server-artifact.sh")
             sbom = job.index("bash scripts/generate-server-sbom.sh")
             comparison = job.index("python3 scripts/release_content.py compare")
-            publication = job.index("oras cp --no-tty --from-oci-layout")
+            publication = job.index("python3 scripts/server-publication.py publish")
             self.assertLess(gate, comparison)
             self.assertLess(comparison, sbom)
             self.assertLess(sbom, publication)
@@ -119,10 +119,20 @@ class WorkflowTests(unittest.TestCase):
             self.assertLess(exact_report, publication)
             self.assertEqual(job.count("server-publication-inspection/report.json"), 1)
             self.assertIn("server-evidence/", job)
-            self.assertIn('test "$(oras resolve "$IMAGE_TAG")" = "$IMAGE_DIGEST"', job)
-            self.assertIn('python3 scripts/release_content.py oci-reference "$RUNNER_TEMP/server-layout" "$IMAGE_DIGEST"', job)
-            self.assertIn('"$RUNNER_TEMP/server-layout:$OCI_REFERENCE" "$IMAGE_TAG"', job)
-            self.assertNotIn('"$RUNNER_TEMP/server-layout@$IMAGE_DIGEST"', job)
+            self.assertNotIn("oras cp --no-tty --from-oci-layout", job)
+            archive_hash = job.index('sha256sum server-image.tar')
+            stage = job.index("python3 scripts/server-publication.py stage")
+            archive_retention = job.index("      - name: Retain the inspected first-build OCI archive")
+            self.assertLess(archive_hash, job.index('tar -xf "$RUNNER_TEMP/server-image.tar"'))
+            self.assertLess(archive_hash, stage)
+            self.assertLess(job.index('cp "$RUNNER_TEMP/server-image.sha256"'), stage)
+            self.assertLess(stage, archive_retention)
+            self.assertLess(archive_retention, reinspection)
+            retain_step = job[archive_retention:job.index("      - name: Publish only", archive_retention)]
+            self.assertIn('path: ${{ runner.temp }}/server-image.tar', retain_step)
+            self.assertIn('if-no-files-found: error', retain_step)
+            self.assertNotIn("continue-on-error", job)
+            self.assertNotIn("always()", job)
             self.assertIn("moby/buildkit@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea", job)
         expected = 3 if component(ROOT) == "dp" else 2
         self.assertEqual(publishers, expected)

@@ -186,6 +186,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-layout-repro"
+          (cd "$RUNNER_TEMP" && sha256sum server-image.tar > server-image.sha256)
           tar -xf "$RUNNER_TEMP/server-image.tar" -C "$RUNNER_TEMP/server-layout"
           tar -xf "$RUNNER_TEMP/server-image-repro.tar" -C "$RUNNER_TEMP/server-layout-repro"
           bash scripts/check-server-artifact.sh "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-inspection" "amd64,arm64"
@@ -199,6 +200,7 @@ jobs:
           cp "$RUNNER_TEMP/server-inspection-repro/report.json" "$RUNNER_TEMP/server-evidence/rebuild-platforms.json"
           cp "$RUNNER_TEMP/server-reproducibility.json" "$RUNNER_TEMP/server-evidence/reproducibility.json"
           cp "$RUNNER_TEMP/server-sbom/"*.spdx.json "$RUNNER_TEMP/server-evidence/"
+          cp "$RUNNER_TEMP/server-image.sha256" "$RUNNER_TEMP/server-evidence/"
           python3 scripts/server-publication.py stage "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-evidence"
           bash scripts/scan-release-content.sh "$RUNNER_TEMP/server-evidence"
 
@@ -209,18 +211,29 @@ jobs:
           path: ${{ runner.temp }}/server-evidence/
           if-no-files-found: error
 
+      - name: Retain the inspected first-build OCI archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: server-oci-archive-${{ github.job }}
+          path: ${{ runner.temp }}/server-image.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Publish only the inspected OCI layout without changing attestations
         env:
           IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          RELEASE_SOURCE_SHA: ${{ inputs.candidate_sha }}
+          RELEASE_VERSION: ${{ inputs.candidate_tag }}
+          RELEASE_KIND: release
           IMAGE_TAG: ghcr.io/stellwerk-labs/platform-orchestrator-dp:${{ inputs.candidate_tag }}
         run: |
           set -euo pipefail
           bash scripts/check-server-artifact.sh "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-publication-inspection" \
             "$(jq -er '.payloads | keys | join(",")' "$RUNNER_TEMP/server-inspection/report.json")"
           cmp "$RUNNER_TEMP/server-inspection/report.json" "$RUNNER_TEMP/server-publication-inspection/report.json"
-          OCI_REFERENCE="$(python3 scripts/release_content.py oci-reference "$RUNNER_TEMP/server-layout" "$IMAGE_DIGEST")"
-          oras cp --no-tty --from-oci-layout "$RUNNER_TEMP/server-layout:$OCI_REFERENCE" "$IMAGE_TAG"
-          test "$(oras resolve "$IMAGE_TAG")" = "$IMAGE_DIGEST"
+          python3 scripts/server-publication.py publish "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-evidence" \
+            "$RUNNER_TEMP/server-image.tar"
 
       - name: Authenticate exact index, platforms, provenance and SBOMs
         env:
@@ -365,6 +378,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-layout-repro"
+          (cd "$RUNNER_TEMP" && sha256sum server-image.tar > server-image.sha256)
           tar -xf "$RUNNER_TEMP/server-image.tar" -C "$RUNNER_TEMP/server-layout"
           tar -xf "$RUNNER_TEMP/server-image-repro.tar" -C "$RUNNER_TEMP/server-layout-repro"
           bash scripts/check-server-artifact.sh "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-inspection" "amd64"
@@ -378,6 +392,7 @@ jobs:
           cp "$RUNNER_TEMP/server-inspection-repro/report.json" "$RUNNER_TEMP/server-evidence/rebuild-platforms.json"
           cp "$RUNNER_TEMP/server-reproducibility.json" "$RUNNER_TEMP/server-evidence/reproducibility.json"
           cp "$RUNNER_TEMP/server-sbom/"*.spdx.json "$RUNNER_TEMP/server-evidence/"
+          cp "$RUNNER_TEMP/server-image.sha256" "$RUNNER_TEMP/server-evidence/"
           python3 scripts/server-publication.py stage "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-evidence"
           bash scripts/scan-release-content.sh "$RUNNER_TEMP/server-evidence"
 
@@ -388,18 +403,29 @@ jobs:
           path: ${{ runner.temp }}/server-evidence/
           if-no-files-found: error
 
+      - name: Retain the inspected first-build OCI archive
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: server-oci-archive-${{ github.job }}
+          path: ${{ runner.temp }}/server-image.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Publish only the inspected OCI layout without changing attestations
         env:
           IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          RELEASE_SOURCE_SHA: ${{ inputs.candidate_sha }}
+          RELEASE_VERSION: ci-seed-${{ inputs.candidate_sha }}
+          RELEASE_KIND: seed
           IMAGE_TAG: ghcr.io/stellwerk-labs/platform-orchestrator-dp:ci-seed-${{ inputs.candidate_sha }}
         run: |
           set -euo pipefail
           bash scripts/check-server-artifact.sh "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-publication-inspection" \
             "$(jq -er '.payloads | keys | join(",")' "$RUNNER_TEMP/server-inspection/report.json")"
           cmp "$RUNNER_TEMP/server-inspection/report.json" "$RUNNER_TEMP/server-publication-inspection/report.json"
-          OCI_REFERENCE="$(python3 scripts/release_content.py oci-reference "$RUNNER_TEMP/server-layout" "$IMAGE_DIGEST")"
-          oras cp --no-tty --from-oci-layout "$RUNNER_TEMP/server-layout:$OCI_REFERENCE" "$IMAGE_TAG"
-          test "$(oras resolve "$IMAGE_TAG")" = "$IMAGE_DIGEST"
+          python3 scripts/server-publication.py publish "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-evidence" \
+            "$RUNNER_TEMP/server-image.tar"
 
       - name: Authenticate exact index, platforms, provenance and SBOMs
         env:
@@ -759,6 +785,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-layout-repro"
+          (cd "$RUNNER_TEMP" && sha256sum server-image.tar > server-image.sha256)
           tar -xf "$RUNNER_TEMP/server-image.tar" -C "$RUNNER_TEMP/server-layout"
           tar -xf "$RUNNER_TEMP/server-image-repro.tar" -C "$RUNNER_TEMP/server-layout-repro"
           bash scripts/check-server-artifact.sh "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-inspection" "amd64,arm64"
@@ -772,6 +799,7 @@ jobs:
           cp "$RUNNER_TEMP/server-inspection-repro/report.json" "$RUNNER_TEMP/server-evidence/rebuild-platforms.json"
           cp "$RUNNER_TEMP/server-reproducibility.json" "$RUNNER_TEMP/server-evidence/reproducibility.json"
           cp "$RUNNER_TEMP/server-sbom/"*.spdx.json "$RUNNER_TEMP/server-evidence/"
+          cp "$RUNNER_TEMP/server-image.sha256" "$RUNNER_TEMP/server-evidence/"
           python3 scripts/server-publication.py stage "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-evidence"
           bash scripts/scan-release-content.sh "$RUNNER_TEMP/server-evidence"
 
@@ -783,19 +811,31 @@ jobs:
           path: ${{ runner.temp }}/server-evidence/
           if-no-files-found: error
 
+      - name: Retain the inspected first-build OCI archive
+        if: steps.release.outputs.version != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: server-oci-archive-${{ github.job }}
+          path: ${{ runner.temp }}/server-image.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Publish only the inspected OCI layout without changing attestations
         if: steps.release.outputs.version != ''
         env:
           IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          RELEASE_SOURCE_SHA: ${{ github.sha }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_KIND: release
           IMAGE_TAG: ghcr.io/stellwerk-labs/platform-orchestrator-dp:${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           bash scripts/check-server-artifact.sh "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-publication-inspection" \
             "$(jq -er '.payloads | keys | join(",")' "$RUNNER_TEMP/server-inspection/report.json")"
           cmp "$RUNNER_TEMP/server-inspection/report.json" "$RUNNER_TEMP/server-publication-inspection/report.json"
-          OCI_REFERENCE="$(python3 scripts/release_content.py oci-reference "$RUNNER_TEMP/server-layout" "$IMAGE_DIGEST")"
-          oras cp --no-tty --from-oci-layout "$RUNNER_TEMP/server-layout:$OCI_REFERENCE" "$IMAGE_TAG"
-          test "$(oras resolve "$IMAGE_TAG")" = "$IMAGE_DIGEST"
+          python3 scripts/server-publication.py publish "$RUNNER_TEMP/server-layout" "$RUNNER_TEMP/server-evidence" \
+            "$RUNNER_TEMP/server-image.tar"
 
       - name: Authenticate exact index, platforms, provenance and SBOMs
         if: steps.release.outputs.version != ''
