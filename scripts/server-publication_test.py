@@ -341,12 +341,23 @@ class PublicationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(changed)
 
+    def test_changed_retained_archive_refuses_before_registry_access(self):
+        archive = self.root / "server-image.tar"
+        original = b"first-build bytes"
+        archive.write_bytes(original)
+        (self.output / "server-image.sha256").write_text(
+            hashlib.sha256(original).hexdigest() + "  server-image.tar\n")
+        self.stage()
+        archive.write_bytes(b"different build")
+        with self.assertRaisesRegex(ValueError, "retained OCI archive differs"):
+            publication.publish(self.layout, self.output, archive, self.env, self.source)
+
     def test_existing_publishers_authenticate_before_visibility_without_bypasses(self):
         workflow = (ROOT / ".github/workflows/ci.yaml").read_text()
         jobs = dict(re.findall(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", workflow, re.M | re.S))
         publishers = 0
         for name, job in jobs.items():
-            if "oras cp --no-tty --from-oci-layout" not in job:
+            if "python3 scripts/server-publication.py publish" not in job:
                 self.assertNotIn("id-token: write", job)
                 continue
             publishers += 1
@@ -355,8 +366,8 @@ class PublicationTests(unittest.TestCase):
             prefix = "server-" + REPOSITORY.rsplit("-", 1)[1] + "-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-"
             self.assertEqual(namespaces, [prefix + "first", prefix + "second"])
             self.assertNotEqual(namespaces[0], namespaces[1])
-            self.assertLess(job.index("server-publication.py stage"), job.index("oras cp --no-tty"))
-            self.assertLess(job.index("oras cp --no-tty"), job.index("bash scripts/authenticate-server-artifact.sh"))
+            self.assertLess(job.index("server-publication.py stage"), job.index("python3 scripts/server-publication.py publish"))
+            self.assertLess(job.index("python3 scripts/server-publication.py publish"), job.index("bash scripts/authenticate-server-artifact.sh"))
             self.assertIn("server-verification-evidence-", job)
             if name in ("release", "candidate-release"):
                 self.assertLess(job.index("authenticate-server-artifact.sh"), job.index("gh release edit"))

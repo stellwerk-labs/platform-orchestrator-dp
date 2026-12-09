@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/model"
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/ref"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )
@@ -38,20 +39,21 @@ func TestMaintenanceDataPlanePeer(t *testing.T) {
 	store, err := model.NewDatabaser(t.Context(), zap.NewNop(), connection+" options='-c search_path="+schema+"'")
 	require.NoError(t, err)
 	defer store.Close() //nolint:errcheck
-	_, err = model.UpdateInstallationMaintenance(t.Context(), store, uuid.New(), 1, true)
+	_, err = model.UpdateInstallationMaintenance(t.Context(), store, uuid.New(), 1, model.InstallationMaintenanceChange{Enabled: ref.Ref(true)})
 	require.NoError(t, err)
 	app := echo.New()
 	s := Server{Database: store}
 	app.GET("/internal/installation-maintenance", s.getInternalInstallationMaintenance)
 	app.PUT("/test/maintenance", func(c echo.Context) error {
 		var body struct {
-			Enabled  bool  `json:"enabled"`
-			Revision int64 `json:"revision"`
+			Enabled     *bool   `json:"enabled"`
+			Maintenance *string `json:"maintenance"`
+			Revision    int64   `json:"revision"`
 		}
 		if err := json.NewDecoder(c.Request().Body).Decode(&body); err != nil {
 			return err
 		}
-		value, err := model.UpdateInstallationMaintenance(c.Request().Context(), store, uuid.New(), body.Revision, body.Enabled)
+		value, err := model.UpdateInstallationMaintenance(c.Request().Context(), store, uuid.New(), body.Revision, model.InstallationMaintenanceChange{Enabled: body.Enabled, Maintenance: body.Maintenance})
 		if err != nil {
 			return err
 		}

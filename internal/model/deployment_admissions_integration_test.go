@@ -4,6 +4,7 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -27,6 +28,9 @@ func TestDeploymentAdmissionJournalSerializesOutcomeAndRetainsReceipts(t *testin
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 
 	intent := testDeploymentAdmissionIntent()
+	intent.NativeTarget = testNativeTarget()
+	intent.Pipeline = &PipelineDefinition{Steps: []PipelineStep{{ID: "post-http", ToolID: "curl", Phase: "post_apply",
+		Parameters: json.RawMessage(`{"query":{"id":"/deployment/id"},"timeout_seconds":5,"url":"https://owned.example/notify"}`)}}}
 	prepare, err := store.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	prepared, err := PrepareDeploymentAdmissionReceipt(ctx, prepare, intent)
@@ -64,7 +68,7 @@ func TestDeploymentAdmissionJournalSerializesOutcomeAndRetainsReceipts(t *testin
 	deployment, err := store.CreateDeployment(ctx, live, intent.OrgID, "project", "environment", CreateDeploymentParams{
 		CreatedBy: intent.ActorID, DeploymentEnvUuid: intent.EnvironmentUUID, Mode: DeploymentModeDeploy,
 		Manifest: EncodedDeploymentManifest(`{"workloads":{}}`), Graph: EncodedDeploymentGraph(`{}`), Tofu: RawTofu("terraform {}"),
-		RunnerId: "runner", RunnerLogLevel: "info", IdempotencyKeyDigest: opt.Empty[string](),
+		NativeTarget: intent.NativeTarget, RunnerId: intent.NativeTarget.RunnerId, RunnerLogLevel: "info", IdempotencyKeyDigest: opt.Empty[string](),
 	})
 	require.NoError(t, err)
 	bound, err := BindDeploymentAdmissionReceipt(ctx, live, intent, deployment.Id, 11)
@@ -105,7 +109,21 @@ func TestDeploymentAdmissionJournalSerializesOutcomeAndRetainsReceipts(t *testin
 	require.True(t, conflict)
 	require.NoError(t, conflicting.Rollback())
 
+	// Parameter changes remain conflicts even with the original digest.
+	changed = intent
+	changedPipeline := *intent.Pipeline
+	changedPipeline.Steps = []PipelineStep{intent.Pipeline.Steps[0]}
+	changedPipeline.Steps[0].Parameters = json.RawMessage(`{"query":{"id":"/deployment/id"},"timeout_seconds":6,"url":"https://owned.example/notify"}`)
+	changed.Pipeline = &changedPipeline
+	conflicting, err = store.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	_, err = PrepareDeploymentAdmissionReceipt(ctx, conflicting, changed)
+	_, conflict = IsErrConflict(err)
+	require.True(t, conflict)
+	require.NoError(t, conflicting.Rollback())
+
 	absentIntent := testDeploymentAdmissionIntent()
+	absentIntent.Pipeline = intent.Pipeline
 	absentPrepare, err := store.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	_, err = PrepareDeploymentAdmissionReceipt(ctx, absentPrepare, absentIntent)
@@ -135,6 +153,10 @@ func TestDeploymentAdmissionJournalSerializesOutcomeAndRetainsReceipts(t *testin
 		`SELECT count(*) FROM deployment_admission_receipts WHERE admission_id IN ($1,$2)`, intent.AdmissionID, absentIntent.AdmissionID,
 	).Scan(&receipts))
 	require.Equal(t, 2, receipts, "admission outcomes must outlive normal Deployment retention")
+	latest, err := LatestNativeAdmissionWatermark(ctx, retained, intent.OrgID, intent.ProjectUUID, intent.EnvironmentUUID)
+	require.NoError(t, err)
+	require.Equal(t, intent.AdmissionID, latest.AdmissionId)
+	require.Equal(t, int64(11), latest.Epoch)
 	require.NoError(t, retained.Commit())
 }
 

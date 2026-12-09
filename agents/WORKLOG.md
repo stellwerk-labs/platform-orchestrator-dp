@@ -249,3 +249,113 @@ workflow contracts and diff checks pass. Normal hosted checks still required.
 - Added `decrypt=true` with fixed409 when managed material is unavailable; preserved ciphertext and explicit-key compatibility, bounded material reads and added no-store/nosniff response headers.
 - Real local PostgreSQL/Vault and validated DP HTTP tests passed managed/manual/raw retrieval, denied reads, ambiguous inputs, missing/wrong organization, Vault connection failure, tampered recipients, response bounds, fresh queue/rollback keys, direct idempotency and legacy skip/explicit/dry-run behavior. Existing queue and migration reconciliation regressions also passed (`api`12.658s, `model`2.510s); full `make lint` reported0issues. See `DECISIONS.md` for custody/recovery and `LEARNINGS.md` for fixture/middleware details.
 - No public publication, push or cluster change. Root owns independent green/final review and private rollout; no commit was made at this checkpoint.
+
+## Native pipeline source export
+
+Prepared the Native pipeline application source export. Public artifact publication and hosted qualification are separate release steps.
+
+## 2026-11-25: Pipeline RC documentation
+
+Prepared customer-facing RC availability and deployment-default guidance without
+runtime, schema, dependency or version changes. Focused documentation checks cover
+text, links, file hashes and applicable generator templates; the full functional
+suite was not rerun because the qualified application code is unchanged.
+See DECISIONS.md and LEARNINGS.md for scope and documentation maintenance guidance.
+
+## 2026-11-25: Named public route publication contract
+
+Corrected the publication-route test assumption without changing routing,
+workflows, application code, schemas or dependencies. The focused 8-test workflow
+suite includes positive unrelated-route coverage and route-boundary controls.
+The original route-count failure was reproduced before the correction. Full
+application qualification is unchanged; no publisher was invoked.
+See DECISIONS.md and LEARNINGS.md for the route-contract testing rule.
+
+
+## 2026-11-25: Forward candidate release metadata
+
+Prepared the next Data Plane candidate after correcting the deployment-queue and runner-pipeline route contract. Eight workflow tests pass, including refusal controls; independent source reviews passed. Updated only candidate availability and new release notes here. Runtime, Score, API schemas and workflows are unchanged.
+
+## 2026-11-25: Pipeline integration fixture correction
+
+Reproduced both hosted failures locally with the harness connection string and a server-bootstrapped FileStorage log bucket. A later hosted run showed the shared NATS also let the running server take the test consumer's events, so that test now runs separately against an isolated JetStream server while the rest of the suite keeps the shared application topology, and the test environment default adds a literal loopback address. Product code, dependencies, workflows and limits are unchanged. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-11-25: Hosted integration package budgets
+
+Raised the pipeline API and model integration package timeouts after a hosted run exceeded the 230-second package budget with no hung test. Individual test deadlines and assertions are unchanged.
+
+## 2026-11-25: Deployment list authorization for missing scopes
+
+Restored the stable empty page for lists filtered by a missing Environment or project by authorizing at the wider scope. Added a strict-peer test for Environment-only and project readers on all three list paths and an integration case for an unknown project. See DECISIONS.md.
+
+## 2026-11-25: Prepare Data Plane v4.5.0-rc.3 metadata
+
+Advanced the README candidate link and added the v4.5.0-rc.3 notes with the unchanged rc.2 body. Score, API schemas and workflows are unchanged.
+
+## 2026-11-25: Prepare Data Plane v4.5.0-rc.4 metadata
+
+Advanced the README candidate link and added the v4.5.0-rc.4 notes with the unchanged rc.3 body. The code is identical to rc.3.
+
+## 2026-12-01: First end-to-end test of the pipeline path with a native agent
+
+Added `TestNativeAgentAppliesDefaultPipeline` and `make -C integration-tests test-native-agent`. A `native-agent` Runner is registered with the catalogue its own binary exports, a new Environment is created under its rule and an ordinary Deployment without pipeline configuration runs the builtin Apply pipeline on a real `runner rollout` worker. The test asserts the decrypted outputs, the pipeline the Deployment reports, the apply's resource counts and that one result crossed the wire. `bootstrap-admission.py --native-agent` adds the pipeline signing key, the Gateway's mixed profile and a PostgreSQL primary with a synchronous standby. Passed twice in a row with the pinned Runner image and with a Runner built from the next candidate source; the two admission phases still pass with the changed bootstrap. No product code changed. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-12-01: State custody hand-over record (Data Plane, schema 57)
+
+Schema 57 `state_custody_handoffs` and `internal/model/state_custody_handoff.go`: at most one hand-over per Environment, prepared under the Environment lock, committed with Core's admission epoch or discarded while still prepared; a repeated request returns the stored record and any other is refused with `already_handed_over_differently`. The down migration refuses while a record exists. A preceding refactor named the stop-proof and unresolved-receipt queries the hand-over will reuse. Nothing reads the record yet. Validated against a disposable PostgreSQL: the model integration package, unit tests and the CI-pinned lint. See LEARNINGS.md.
+
+## 2026-12-01: Custody checks start at a committed hand-over
+
+`RequireStateCustody`, the stop-proof check and `LatestNativeAdmissionWatermark` read the Environment's hand-over: prepared fences every Deployment, committed admits only its Native target while its anchor is the state head and refuses job Runners for good, attested writers are excused and older receipts ignored. Without a record every check decides as before; the existing tests are unchanged and pass. New model tests cover the fence, the target, the attested writers and the watermark; an API test shows a retained job-Runner plan refused after a hand-over. See DECISIONS.md.
+
+## 2026-12-01: Public Environment hand-over operation
+
+`POST /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner` in `openapi/spec.yaml`, generated code, `internal/api/state_custody_handoff.go`, `model.HandOverStateCustody` for the Data Plane preconditions, the Core call on the admission client and `docs/environment-hand-over.md`. Score routes the path to the Data Plane; the design's `.../actions/hand-over-runner` reached Core's public route, so the path moved one segment up. An independent review found that a prepared hand-over could stay fenced for good and that a concurrent discard could lose Core's commit; a repetition now resends the stored request, and a commit records itself again when its prepared record is gone. API tests with the in-process Core cover commit and replay, an unknown Core answer and its completion by another operator after the target Runner disappeared, Core's refusal lifting the fence, both sides' blockers and the refusals before Core. Validated against disposable PostgreSQL and Vault with a local, uncommitted `replace` of the unpublished Control Plane SDK; the committed tree builds only once that SDK is published and `go.mod` is bumped. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-12-01: End-to-end hand-over from a job Runner to a native agent
+
+`TestHandOverJobRunnerEnvironmentToNativeAgent` deploys through a `kubernetes` job Runner, is refused while that Deployment runs and while the rules select the job Runner, hands over after a clean dry run, replays the identical call, deploys the same manifest through the agent with no resource change and the same outputs, rolls back through the agent to the job's Deployment with no change, and shows the job Runner cannot take the Environment back. `make test-native-agent`, the README and the CI step name include it; `mustPinScopePrincipal` now grants unscoped permissions on the organization. Run against a local Control Plane image built from the unpublished hand-over branch. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-12-02: Hand-over fix round after the second review
+
+Renamed `HandOverStateCustody` to `PrepareStateCustodyHandoff` and spelled the noun `Handoff` in every identifier (the schemas are now `EnvironmentHandoff*`; JSON unchanged). One hand-over attempt per Environment runs at a time under a transaction-scoped advisory lock, and the commit no longer records a discarded prepared record again (F1); Core's 403 `plugin_actor_forbidden` removes the prepared record (F2); a commit compares Runners, actor and reason with Core's (F3); attesting needs `deployment.outcome.acknowledge` (R2); the fence and the refusals name the target Runner (R3). The hand-over document now has the repair and abort SQL, what to check before handing over and what the hand-over binds. New tests cover each fix and two custody paths without coverage, each shown to fail without its code; the end-to-end job is slowed with a provisioner so the busy refusal no longer depends on timing. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-12-02: Hand-over API polish
+
+The hand-over gained a read (`GET` on its path, `deployment_read`), a `state` on every stored record, a dry run over a prepared hand-over that shows `state: prepared`, the 503 `handoff_outcome_unknown` for every unknown outcome after prepare (also when Core committed and the record failed), and the blocker `runner_stop_unproven` next to `outcome_unreconciled`, whose messages now name their remedies. The document and the spec say that a repetition uses the stored request and that Core reports only its first failed precondition. Structure went into separate commits (Environment lookup by names, the held-commit test helper, a line wrap, the constant 503 message). Each new test or assertion was shown to fail with its code mutated. A fresh clean-code review led to the dry-run wording fix (repeat the hand-over, not the dry run), its own test for the dry run over a prepared hand-over, one shared admission 503 and one record read. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-12-02: Retiring job Runners (Data Plane part)
+
+Deployment settings gained the one-way `job_runners_retired` switch (schema 58) and `job_runner_deployments`; a PUT is partial. Once set, every new Deployment without a native target is refused with `409 job_runner_retired` under the maintenance row lock, queued requests are rejected at promotion with that reason, and job Runner observations answer `unsupported`. Two defects found by the Control Plane author are fixed: Core's refusal code is kept when it refuses to choose a Runner, and the Environment is re-read after the choice so an adopting deploy succeeds the first time. The destroy end-to-end test found a third: a repeated deletion after a hand-over reused the refused destroy's admission identity. End-to-end tests cover adoption, retirement with hand-over and retirement with destroy against the Control Plane branch `feat/job-runner-retirement-20261202` at `40cc08b`. `PIPELINE_SIGNING_KEY_FILE` also takes a PKCS#8 PEM key. Each new test was shown to fail with its code mutated; the end-to-end ones with Data Plane images built from mutated code. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-12-02: Retirement fix round (Data Plane)
+
+Fixed after the review of both services: the job Runner count includes watchdog-failed job Deployments that still hold a reservation (D3); a retried destroy takes a fresh admission generation once its last one is sealed (D5, confirmed first with a handler test using a real admission service); a base64 signing key with mismatched halves is refused and the verification key is logged (R5); a replaced Environment after Core's Runner choice is refused (R7); the octl hint names `--reason`; the lock test now fails when the flag is read outside the row lock; the end-to-end test removes the job Runners it registers while waiting for Core's mirror, checks Core's `job_runner_retired` on the refresh path and says why the SQL reset is safe. The Rollouts plugin keeps retrying a refused dispatch until its operation is suspended or cancelled (reported, not changed). Docs state the schema 58 rollback limit. Final run against the Control Plane RC integration branch `d5ef87c`. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-12-02: Second retirement fix round (Data Plane)
+
+After a fresh review: the job Runner count drops Deployments a committed hand-over attested, the docs say what keeps it above 0, how `acknowledge-outcome` clears it and how to find them in the database; the destroy's generation lookup takes no lock; a replaced Environment is told apart before its missing Runner; the release note lists the known limits of deleting after retirement; the rollback statement names v4.0.0; the end-to-end test asserts Core's own refusal message. See DECISIONS.md.
+
+## 2026-12-03: The job Runner Deployments behind the count
+
+`GET /platform-settings/deployments` answers `job_runner_deployment_list`: the Deployments that `job_runner_deployments` counts, with organization, project, Environment, Deployment ID, job Runner, mode, reason (`executing` or `runner_job_reserved`) and creation time. It holds at most 1000, ordered by Environment, and says `truncated` when more count. Count and list share one SQL definition and one snapshot; PUT and the internal read keep their shape. `openapi/installation-settings.yaml` has the new schemas, and the hand-over guide, the release note and the README name the field instead of the guide's SQL query. Model tests check that the list equals the count's members for executing, reserved writer and reserved observation Deployments, the bound with `truncated` at 1000 and 1001, and the absence of a Deployment attested in a committed hand-over. An API test checks the GET answer against the published schema and that the internal read leaves the list out. Each test was shown to fail with its code mutated. A fresh clean-code review led to the rename of the SQL fragment, leaner tests and doc fixes. Verified with the CI-order run against the Control Plane image `local/platform-orchestrator-cp:rc3-integration`. See DECISIONS.md and LEARNINGS.md.
+
+## 2026-12-03: State guard (Data Plane part)
+
+The built-in default pipeline gains version 2 with the `state-guard` step for native agents that announce `state.guard.v1`; the signed command carries the step as `state_guard` with the recorded-resources fact (`RecordedStateResources`). Model tests pin version 2 and its Plan form, API tests pin the Runner-dependent default, the refusal of a pinned v2 for other Runners, the one-default catalogue, the plugin builtin and the command shape, and a model integration test walks the recorded-resources history (first Deployment, failure, empty manifest, success, plan, destroy, late success). The end-to-end test `TestNativeAgentStateGuardHoldsAnEmptyState` deletes the Environment's state secret and proves hold, approval and denial with a Runner image carrying the Runner branch `feat/state-guard-20261203`. Each new assertion was shown to fail with its code mutated. Docs: `docs/state-guard.md`, README, hand-over guide. The CI-order run against `local/platform-orchestrator-cp:rc3-integration` with a Runner image carrying `fb9d5cc` passed every tier at `13f9d3a` plus the end-to-end test (`19c0b6a`). Fixes from that run and the final review: the plugin resolver keeps reading the Runner after the policy checks (`97f7bb3`), the destroy rule is explicit (`210d630`, `8b84e2f`), one helper resolves a Runner's default (`25c6c7e`), and the docs name the hold after a failed destroy. See DECISIONS.md.
+
+
+## 2026-12-04: Final RC maintenance, Codex
+
+User authorized local implementation, tests, docs and fresh reviews while Claude publishes the previous RC. Add off/drain/pause with checked enabled alias and audited migration. Only a private admission class, assigned after exact Core dispatch authorization, permits plugin continuation. New ordinary work stays blocked; retirement always wins. Validation: make generate; make test-unit (792 tests,1 inherited skip); real PostgreSQL maintenance/retirement/settings tests with race; production external adapter test (pause503,drain201). Pinned CI lint is being rerun with exact Go toolchain; local newer linter reported3 unrelated baseline findings. No public actions, dependency additions, train/release-state mutations or Docker test stacks. Full scheduler/final-set cluster upgrade E2E remains pending until artifact qualification is available.
+
+Final validation: make test-unit reports 792 tests and 1 inherited opt-in skip. Migration regression tests passed with race on PostgreSQL16, including legacy enabled=true/false, audit backfill where applicable, and refused downgrade in drain. Independent final review approved the complete diff (5 concepts, no remaining blockers). CP cross-repository policy/report proof also passed against new and old actual Rollouts peers and old Drift. No full scheduler-to-completion or final-set cluster upgrade is claimed.
+
+Final reviewer requested pre-level upgrade coverage; added it and both migration tests passed with race. Review then approved with no remaining blockers. Full scheduler/final-set qualification stays separate from these policy/report and admission proofs.
+
+Final follow-up: fenced maintenance-level downgrades against concurrent policy writers. CP reuses its existing migration-guard concurrency test; DP adds the matching real-PostgreSQL regression. Both race runs passed, and the final reviewer approved the guard hardening without blockers.
+
+
+## 2026-12-04: Native application retry contract
+
+- Added the exact post-Apply retry table to the existing native qualification tests. Focused tests and CI-pinned golangci-lint 2.11.4 passed. See `DECISIONS.md` and `LEARNINGS.md`.

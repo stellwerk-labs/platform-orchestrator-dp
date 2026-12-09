@@ -484,6 +484,54 @@ func TestDeploymentQueuePermanentRejectionsSkipOnlyTheirItem(t *testing.T) {
 	require.NotNil(t, detail.Manifest, "a single item shows its requested manifest")
 }
 
+func TestQueuedJobDeploymentIsRejectedOnceJobRunnersRetire(t *testing.T) {
+	f := newQueueFixture(t, DeploymentQueueConfig{})
+	running := f.mustDeploy(queueBody(nil))
+	first := f.mustQueue(f.deploy(queueBody(queueEverything)))
+	second := f.mustQueue(f.deploy(queueBody(map[string]any{"when_busy": "queue", "runner_log_level": "debug"})))
+	_, err := model.UpdateInstallationMaintenance(f.ctx, f.store, uuid.New(), 1, model.InstallationMaintenanceChange{JobRunnersRetired: ref.Ref(true)})
+	require.NoError(t, err)
+
+	f.finish(running.Id, model.DeploymentStatusSucceeded)
+	for _, id := range []uuid.UUID{first.Id, second.Id} {
+		rejected := f.item(id)
+		require.Equal(t, model.DeploymentQueueRejected, rejected.State)
+		require.Equal(t, opt.Of(model.CodeJobRunnerRetired), rejected.ReasonCode)
+		require.Contains(t, rejected.ReasonMessage.Must(), "/hand-over-runner")
+	}
+	require.Len(t, f.deployments(), 1)
+	require.Empty(t, f.core.unsettledGuards(), "each refused attempt sealed its Core admission")
+	f.requireError(f.deploy(queueBody(nil)), http.StatusConflict, model.CodeJobRunnerRetired)
+}
+
+func TestDeploymentKeepsCoresRefusalToChooseARunner(t *testing.T) {
+	f := newQueueFixture(t, DeploymentQueueConfig{})
+	f.core.set(func(c *queueCore) {
+		c.runnerRefusal = &coreapi.N409Conflict{Error: model.CodeJobRunnerRetired,
+			Message: "The Runner rules for this Environment select job Runner 'old', and job Runners are retired in this installation; point the rules at a native agent."}
+	})
+	response := f.deploy(queueBody(nil))
+	f.requireError(response, http.StatusConflict, model.CodeJobRunnerRetired)
+	require.Contains(t, response.Body.String(), "point the rules at a native agent")
+
+	// Core's other codes are not the Data Plane's contract.
+	f.core.set(func(c *queueCore) {
+		c.runnerRefusal = &coreapi.N409Conflict{Error: "environment_not_active", Message: "The Environment is being deleted."}
+	})
+	response = f.deploy(queueBody(nil))
+	f.requireError(response, http.StatusConflict, "HTTP-409")
+	require.Contains(t, response.Body.String(), "The Environment is being deleted.")
+}
+
+func TestDeploymentRefusesAnEnvironmentReplacedWhileCoreChoseItsRunner(t *testing.T) {
+	f := newQueueFixture(t, DeploymentQueueConfig{})
+	f.core.set(func(c *queueCore) { c.replacement = ref.Ref(uuid.New()) })
+	response := f.deploy(queueBody(nil))
+	f.requireError(response, http.StatusConflict, "HTTP-409")
+	require.Contains(t, response.Body.String(), "replaced while Core chose its Runner")
+	require.Empty(t, f.deployments())
+}
+
 func TestDeploymentQueueUnreconciledPluginFailureRejectsWaitingWorkAndAcknowledgementStartsNothing(t *testing.T) {
 	for _, path := range []string{"promotion", "acknowledgement"} {
 		t.Run(path, func(t *testing.T) {

@@ -67,7 +67,7 @@ type ExternalDeploymentCreation struct {
 	RetryOfRollbackDeploymentID opt.Opt[uuid.UUID]
 }
 
-type ExternalDeploymentCreator func(context.Context, model.Tx, uuid.UUID) (*ExternalDeploymentCreation, error)
+type ExternalDeploymentCreator func(context.Context, model.Tx, uuid.UUID, model.DeploymentAdmissionClass) (*ExternalDeploymentCreation, error)
 
 type ExternalDeploymentAdmissionRequest struct {
 	Claims        plugincontext.Claims
@@ -166,7 +166,7 @@ func (s ExternalDeploymentAdmissionService) Admit(ctx context.Context, request E
 		return &ExternalDeploymentAdmissionResult{Deployment: deployment, Replayed: true}, nil
 	}
 
-	creation, err := request.Create(ctx, tx, actorID)
+	creation, err := request.Create(ctx, tx, actorID, model.AdmissionContinuation)
 	if err != nil {
 		return nil, err
 	}

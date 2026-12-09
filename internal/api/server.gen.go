@@ -118,6 +118,180 @@ func (e DeploymentDiffChangeType) Valid() bool {
 	}
 }
 
+// Defines values for DeploymentPipelineCatalogueDefaultSource.
+const (
+	Environment DeploymentPipelineCatalogueDefaultSource = "environment"
+	None        DeploymentPipelineCatalogueDefaultSource = "none"
+	Project     DeploymentPipelineCatalogueDefaultSource = "project"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPipelineCatalogueDefaultSource enum.
+func (e DeploymentPipelineCatalogueDefaultSource) Valid() bool {
+	switch e {
+	case Environment:
+		return true
+	case None:
+		return true
+	case Project:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentPipelineControlIntentAction.
+const (
+	DeploymentPipelineControlIntentActionApprove DeploymentPipelineControlIntentAction = "approve"
+	DeploymentPipelineControlIntentActionCancel  DeploymentPipelineControlIntentAction = "cancel"
+	DeploymentPipelineControlIntentActionDeny    DeploymentPipelineControlIntentAction = "deny"
+	DeploymentPipelineControlIntentActionRepair  DeploymentPipelineControlIntentAction = "repair"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPipelineControlIntentAction enum.
+func (e DeploymentPipelineControlIntentAction) Valid() bool {
+	switch e {
+	case DeploymentPipelineControlIntentActionApprove:
+		return true
+	case DeploymentPipelineControlIntentActionCancel:
+		return true
+	case DeploymentPipelineControlIntentActionDeny:
+		return true
+	case DeploymentPipelineControlIntentActionRepair:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentPipelineControlReceiptAction.
+const (
+	DeploymentPipelineControlReceiptActionApprove DeploymentPipelineControlReceiptAction = "approve"
+	DeploymentPipelineControlReceiptActionCancel  DeploymentPipelineControlReceiptAction = "cancel"
+	DeploymentPipelineControlReceiptActionDeny    DeploymentPipelineControlReceiptAction = "deny"
+	DeploymentPipelineControlReceiptActionRepair  DeploymentPipelineControlReceiptAction = "repair"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPipelineControlReceiptAction enum.
+func (e DeploymentPipelineControlReceiptAction) Valid() bool {
+	switch e {
+	case DeploymentPipelineControlReceiptActionApprove:
+		return true
+	case DeploymentPipelineControlReceiptActionCancel:
+		return true
+	case DeploymentPipelineControlReceiptActionDeny:
+		return true
+	case DeploymentPipelineControlReceiptActionRepair:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentPipelineControlReceiptStatus.
+const (
+	DeploymentPipelineControlReceiptStatusPending  DeploymentPipelineControlReceiptStatus = "pending"
+	DeploymentPipelineControlReceiptStatusResolved DeploymentPipelineControlReceiptStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPipelineControlReceiptStatus enum.
+func (e DeploymentPipelineControlReceiptStatus) Valid() bool {
+	switch e {
+	case DeploymentPipelineControlReceiptStatusPending:
+		return true
+	case DeploymentPipelineControlReceiptStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentPipelineControlResultOutcome.
+const (
+	Applied DeploymentPipelineControlResultOutcome = "applied"
+	Refused DeploymentPipelineControlResultOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPipelineControlResultOutcome enum.
+func (e DeploymentPipelineControlResultOutcome) Valid() bool {
+	switch e {
+	case Applied:
+		return true
+	case Refused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentPipelineControlResultVersion.
+const (
+	StellwerkPipelineControlResultv1 DeploymentPipelineControlResultVersion = "stellwerk.pipeline.control-result/v1"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPipelineControlResultVersion enum.
+func (e DeploymentPipelineControlResultVersion) Valid() bool {
+	switch e {
+	case StellwerkPipelineControlResultv1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentPipelineExecutionAvailableControls.
+const (
+	DeploymentPipelineExecutionAvailableControlsApprove DeploymentPipelineExecutionAvailableControls = "approve"
+	DeploymentPipelineExecutionAvailableControlsCancel  DeploymentPipelineExecutionAvailableControls = "cancel"
+	DeploymentPipelineExecutionAvailableControlsDeny    DeploymentPipelineExecutionAvailableControls = "deny"
+	DeploymentPipelineExecutionAvailableControlsRepair  DeploymentPipelineExecutionAvailableControls = "repair"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPipelineExecutionAvailableControls enum.
+func (e DeploymentPipelineExecutionAvailableControls) Valid() bool {
+	switch e {
+	case DeploymentPipelineExecutionAvailableControlsApprove:
+		return true
+	case DeploymentPipelineExecutionAvailableControlsCancel:
+		return true
+	case DeploymentPipelineExecutionAvailableControlsDeny:
+		return true
+	case DeploymentPipelineExecutionAvailableControlsRepair:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeploymentPipelinePlanStatusState.
+const (
+	DeploymentPipelinePlanStatusStateBusy        DeploymentPipelinePlanStatusState = "busy"
+	DeploymentPipelinePlanStatusStatePending     DeploymentPipelinePlanStatusState = "pending"
+	DeploymentPipelinePlanStatusStateReady       DeploymentPipelinePlanStatusState = "ready"
+	DeploymentPipelinePlanStatusStateSuperseded  DeploymentPipelinePlanStatusState = "superseded"
+	DeploymentPipelinePlanStatusStateUnavailable DeploymentPipelinePlanStatusState = "unavailable"
+	DeploymentPipelinePlanStatusStateUsed        DeploymentPipelinePlanStatusState = "used"
+)
+
+// Valid indicates whether the value is a known member of the DeploymentPipelinePlanStatusState enum.
+func (e DeploymentPipelinePlanStatusState) Valid() bool {
+	switch e {
+	case DeploymentPipelinePlanStatusStateBusy:
+		return true
+	case DeploymentPipelinePlanStatusStatePending:
+		return true
+	case DeploymentPipelinePlanStatusStateReady:
+		return true
+	case DeploymentPipelinePlanStatusStateSuperseded:
+		return true
+	case DeploymentPipelinePlanStatusStateUnavailable:
+		return true
+	case DeploymentPipelinePlanStatusStateUsed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeploymentQueueItemMode.
 const (
 	DeploymentQueueItemModeDeploy   DeploymentQueueItemMode = "deploy"
@@ -205,6 +379,24 @@ const (
 func (e EnvironmentFenceRemedy) Valid() bool {
 	switch e {
 	case AcknowledgeOutcome:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EnvironmentHandoffState.
+const (
+	EnvironmentHandoffStateCommitted EnvironmentHandoffState = "committed"
+	EnvironmentHandoffStatePrepared  EnvironmentHandoffState = "prepared"
+)
+
+// Valid indicates whether the value is a known member of the EnvironmentHandoffState enum.
+func (e EnvironmentHandoffState) Valid() bool {
+	switch e {
+	case EnvironmentHandoffStateCommitted:
+		return true
+	case EnvironmentHandoffStatePrepared:
 		return true
 	default:
 		return false
@@ -388,6 +580,63 @@ func (e MetadataKeySchemaType) Valid() bool {
 	}
 }
 
+// Defines values for NativePhaseLogAuthorityPhase.
+const (
+	NativePhaseLogAuthorityPhaseApply NativePhaseLogAuthorityPhase = "apply"
+	NativePhaseLogAuthorityPhasePlan  NativePhaseLogAuthorityPhase = "plan"
+)
+
+// Valid indicates whether the value is a known member of the NativePhaseLogAuthorityPhase enum.
+func (e NativePhaseLogAuthorityPhase) Valid() bool {
+	switch e {
+	case NativePhaseLogAuthorityPhaseApply:
+		return true
+	case NativePhaseLogAuthorityPhasePlan:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NativePhaseLogDescriptorStatus.
+const (
+	LogExportNotManaged  NativePhaseLogDescriptorStatus = "log_export_not_managed"
+	LogExportTooLarge    NativePhaseLogDescriptorStatus = "log_export_too_large"
+	LogExportUnavailable NativePhaseLogDescriptorStatus = "log_export_unavailable"
+	PendingTransfer      NativePhaseLogDescriptorStatus = "pending_transfer"
+)
+
+// Valid indicates whether the value is a known member of the NativePhaseLogDescriptorStatus enum.
+func (e NativePhaseLogDescriptorStatus) Valid() bool {
+	switch e {
+	case LogExportNotManaged:
+		return true
+	case LogExportTooLarge:
+		return true
+	case LogExportUnavailable:
+		return true
+	case PendingTransfer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NativePhaseLogDescriptorVersion.
+const (
+	NativePhaseLogDescriptorVersionN1 NativePhaseLogDescriptorVersion = 1
+)
+
+// Valid indicates whether the value is a known member of the NativePhaseLogDescriptorVersion enum.
+func (e NativePhaseLogDescriptorVersion) Valid() bool {
+	switch e {
+	case NativePhaseLogDescriptorVersionN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ObservationChangeActions.
 const (
 	Create ObservationChangeActions = "create"
@@ -481,6 +730,51 @@ func (e PendingEnvironmentChangesCode) Valid() bool {
 	}
 }
 
+// Defines values for PipelineNoEffectReceiptEffect.
+const (
+	NotStarted PipelineNoEffectReceiptEffect = "not_started"
+)
+
+// Valid indicates whether the value is a known member of the PipelineNoEffectReceiptEffect enum.
+func (e PipelineNoEffectReceiptEffect) Valid() bool {
+	switch e {
+	case NotStarted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineNoEffectReceiptVersion.
+const (
+	StellwerkNoEffectv1 PipelineNoEffectReceiptVersion = "stellwerk.no-effect/v1"
+)
+
+// Valid indicates whether the value is a known member of the PipelineNoEffectReceiptVersion enum.
+func (e PipelineNoEffectReceiptVersion) Valid() bool {
+	switch e {
+	case StellwerkNoEffectv1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineReferenceBuiltin.
+const (
+	Default PipelineReferenceBuiltin = "default"
+)
+
+// Valid indicates whether the value is a known member of the PipelineReferenceBuiltin enum.
+func (e PipelineReferenceBuiltin) Valid() bool {
+	switch e {
+	case Default:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateMetadataKeySchemaType.
 const (
 	UpdateMetadataKeySchemaTypeString UpdateMetadataKeySchemaType = "string"
@@ -538,6 +832,54 @@ func (e ListDeploymentsParamsByStatus) Valid() bool {
 	case Failed:
 		return true
 	case Succeeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListDeploymentsParamsQuickFilter.
+const (
+	All            ListDeploymentsParamsQuickFilter = "all"
+	Deployments    ListDeploymentsParamsQuickFilter = "deployments"
+	NeedsApproval  ListDeploymentsParamsQuickFilter = "needs_approval"
+	NeedsAttention ListDeploymentsParamsQuickFilter = "needs_attention"
+	Plans          ListDeploymentsParamsQuickFilter = "plans"
+	UnusedPlans    ListDeploymentsParamsQuickFilter = "unused_plans"
+)
+
+// Valid indicates whether the value is a known member of the ListDeploymentsParamsQuickFilter enum.
+func (e ListDeploymentsParamsQuickFilter) Valid() bool {
+	switch e {
+	case All:
+		return true
+	case Deployments:
+		return true
+	case NeedsApproval:
+		return true
+	case NeedsAttention:
+		return true
+	case Plans:
+		return true
+	case UnusedPlans:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetDeploymentLogsParamsPhase.
+const (
+	GetDeploymentLogsParamsPhaseApply GetDeploymentLogsParamsPhase = "apply"
+	GetDeploymentLogsParamsPhasePlan  GetDeploymentLogsParamsPhase = "plan"
+)
+
+// Valid indicates whether the value is a known member of the GetDeploymentLogsParamsPhase enum.
+func (e GetDeploymentLogsParamsPhase) Valid() bool {
+	switch e {
+	case GetDeploymentLogsParamsPhaseApply:
+		return true
+	case GetDeploymentLogsParamsPhasePlan:
 		return true
 	default:
 		return false
@@ -640,6 +982,7 @@ type Deployment struct {
 	// is now; those Deployments change it first, so the result may still change. Plan-only requests and dry runs are
 	// never queued.
 	PendingChanges *PendingEnvironmentChanges `json:"pending_changes,omitempty"`
+	Pipeline       *DeploymentPipelineSummary `json:"pipeline,omitempty"`
 
 	// PlanOnly Whether the deployment is executed in plan mode.
 	//
@@ -728,7 +1071,8 @@ type DeploymentCreateBody struct {
 	Mode DeploymentCreateBodyMode `json:"mode"`
 
 	// ModuleVersions Exact canonical SemVer selections by Module slug. Proposed versions require the scoped module.version.use-proposed capability.
-	ModuleVersions map[string]string `json:"module_versions,omitempty"`
+	ModuleVersions map[string]string            `json:"module_versions,omitempty"`
+	Pipeline       *DeploymentPipelineSelection `json:"pipeline,omitempty"`
 
 	// PlanOnly Whether the deployment should be planned only and not executed. This defaults to 'false' unless the mode is
 	// set to 'plan_only'.
@@ -945,6 +1289,313 @@ type DeploymentPage struct {
 	NextPageToken *string `json:"next_page_token,omitempty"`
 }
 
+// DeploymentPipelineActionResponse defines model for DeploymentPipelineActionResponse.
+type DeploymentPipelineActionResponse struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+// DeploymentPipelineApproval defines model for DeploymentPipelineApproval.
+type DeploymentPipelineApproval struct {
+	Mode          string  `json:"mode"`
+	PolicyId      *string `json:"policy_id,omitempty"`
+	PolicyVersion *string `json:"policy_version,omitempty"`
+}
+
+// DeploymentPipelineApprovalDecision defines model for DeploymentPipelineApprovalDecision.
+type DeploymentPipelineApprovalDecision struct {
+	ActorId        *string   `json:"actor_id,omitempty"`
+	DecidedAt      time.Time `json:"decided_at"`
+	Decision       string    `json:"decision"`
+	EvidenceDigest *string   `json:"evidence_digest,omitempty"`
+	PolicyId       *string   `json:"policy_id,omitempty"`
+	PolicyVersion  *string   `json:"policy_version,omitempty"`
+	Reason         *string   `json:"reason,omitempty"`
+	Source         string    `json:"source"`
+	Subject        string    `json:"subject"`
+}
+
+// DeploymentPipelineBindings defines model for DeploymentPipelineBindings.
+type DeploymentPipelineBindings struct {
+	Forward     PipelineReference  `json:"forward"`
+	ForwardOnly bool               `json:"forward_only"`
+	Rollback    *PipelineReference `json:"rollback,omitempty"`
+}
+
+// DeploymentPipelineCatalogue defines model for DeploymentPipelineCatalogue.
+type DeploymentPipelineCatalogue struct {
+	DefaultPipelineId string                                    `json:"default_pipeline_id"`
+	DefaultSource     *DeploymentPipelineCatalogueDefaultSource `json:"default_source,omitempty"`
+	Items             []DeploymentPipelineCatalogueItem         `json:"items"`
+	Policy            *DeploymentPipelinePolicy                 `json:"policy,omitempty"`
+}
+
+// DeploymentPipelineCatalogueDefaultSource defines model for DeploymentPipelineCatalogue.DefaultSource.
+type DeploymentPipelineCatalogueDefaultSource string
+
+// DeploymentPipelineCatalogueItem defines model for DeploymentPipelineCatalogueItem.
+type DeploymentPipelineCatalogueItem struct {
+	Approval               *DeploymentPipelineApproval  `json:"approval,omitempty"`
+	Compatible             bool                         `json:"compatible"`
+	Cost                   *DeploymentPipelineCost      `json:"cost,omitempty"`
+	Digest                 *string                      `json:"digest,omitempty"`
+	Id                     string                       `json:"id"`
+	IntendedStrategy       *string                      `json:"intended_strategy,omitempty"`
+	Name                   string                       `json:"name"`
+	PipelineId             *string                      `json:"pipeline_id,omitempty"`
+	ProjectId              *string                      `json:"project_id,omitempty"`
+	Reason                 string                       `json:"reason"`
+	RequestIdentityVersion *int                         `json:"request_identity_version,omitempty"`
+	RequestedSelection     *DeploymentPipelineSelection `json:"requested_selection,omitempty"`
+	RequiredCapabilities   *[]string                    `json:"required_capabilities,omitempty"`
+	Steps                  []DeploymentPipelineStep     `json:"steps"`
+	Strategy               string                       `json:"strategy"`
+	Version                int                          `json:"version"`
+}
+
+// DeploymentPipelineControlIntent Approve/deny require the exact subject; repair requires failed_step and revision. Cancel has no extra authority; it binds the accepted execution digest.
+type DeploymentPipelineControlIntent struct {
+	Action     DeploymentPipelineControlIntentAction `json:"action"`
+	FailedStep *string                               `json:"failed_step,omitempty"`
+	Revision   *int64                                `json:"revision,omitempty"`
+	Subject    *string                               `json:"subject,omitempty"`
+}
+
+// DeploymentPipelineControlIntentAction defines model for DeploymentPipelineControlIntent.Action.
+type DeploymentPipelineControlIntentAction string
+
+// DeploymentPipelineControlReceipt defines model for DeploymentPipelineControlReceipt.
+type DeploymentPipelineControlReceipt struct {
+	Action       DeploymentPipelineControlReceiptAction `json:"action"`
+	ActorId      openapi_types.UUID                     `json:"actor_id"`
+	CreatedAt    time.Time                              `json:"created_at"`
+	DeploymentId openapi_types.UUID                     `json:"deployment_id"`
+	ExpiresAt    time.Time                              `json:"expires_at"`
+	Id           openapi_types.UUID                     `json:"id"`
+	Result       *DeploymentPipelineControlResult       `json:"result,omitempty"`
+	Status       DeploymentPipelineControlReceiptStatus `json:"status"`
+}
+
+// DeploymentPipelineControlReceiptAction defines model for DeploymentPipelineControlReceipt.Action.
+type DeploymentPipelineControlReceiptAction string
+
+// DeploymentPipelineControlReceiptStatus defines model for DeploymentPipelineControlReceipt.Status.
+type DeploymentPipelineControlReceiptStatus string
+
+// DeploymentPipelineControlResult defines model for DeploymentPipelineControlResult.
+type DeploymentPipelineControlResult struct {
+	Code            string                                 `json:"code"`
+	ControlId       openapi_types.UUID                     `json:"control_id"`
+	ExecutionDigest string                                 `json:"execution_digest"`
+	Outcome         DeploymentPipelineControlResultOutcome `json:"outcome"`
+	Phase           string                                 `json:"phase"`
+	RequestDigest   string                                 `json:"request_digest"`
+	Revision        int64                                  `json:"revision"`
+	RolloutId       openapi_types.UUID                     `json:"rollout_id"`
+	Version         DeploymentPipelineControlResultVersion `json:"version"`
+}
+
+// DeploymentPipelineControlResultOutcome defines model for DeploymentPipelineControlResult.Outcome.
+type DeploymentPipelineControlResultOutcome string
+
+// DeploymentPipelineControlResultVersion defines model for DeploymentPipelineControlResult.Version.
+type DeploymentPipelineControlResultVersion string
+
+// DeploymentPipelineCost defines model for DeploymentPipelineCost.
+type DeploymentPipelineCost struct {
+	Enabled        bool   `json:"enabled"`
+	PolicyRevision *int64 `json:"policy_revision,omitempty"`
+}
+
+// DeploymentPipelineCostComparison defines model for DeploymentPipelineCostComparison.
+type DeploymentPipelineCostComparison struct {
+	AfterCoverage  DeploymentPipelineCostCoverage `json:"after_coverage"`
+	AfterMonthly   *string                        `json:"after_monthly,omitempty"`
+	BeforeCoverage DeploymentPipelineCostCoverage `json:"before_coverage"`
+	BeforeMonthly  *string                        `json:"before_monthly,omitempty"`
+	Build          string                         `json:"build"`
+	Currency       string                         `json:"currency"`
+	DeltaMonthly   *string                        `json:"delta_monthly,omitempty"`
+	Estimator      string                         `json:"estimator"`
+	GeneratedAt    time.Time                      `json:"generated_at"`
+	Reason         *string                        `json:"reason,omitempty"`
+	Status         string                         `json:"status"`
+	Version        string                         `json:"version"`
+}
+
+// DeploymentPipelineCostCoverage defines model for DeploymentPipelineCostCoverage.
+type DeploymentPipelineCostCoverage struct {
+	Free         int `json:"free"`
+	MissingUsage int `json:"missing_usage"`
+	Priced       int `json:"priced"`
+	Resources    int `json:"resources"`
+	Unknown      int `json:"unknown"`
+	Unpriced     int `json:"unpriced"`
+}
+
+// DeploymentPipelineDefinition defines model for DeploymentPipelineDefinition.
+type DeploymentPipelineDefinition struct {
+	Approval               *DeploymentPipelineApproval  `json:"approval,omitempty"`
+	Cost                   *DeploymentPipelineCost      `json:"cost,omitempty"`
+	Digest                 *string                      `json:"digest,omitempty"`
+	Id                     string                       `json:"id"`
+	IntendedStrategy       *string                      `json:"intended_strategy,omitempty"`
+	Name                   string                       `json:"name"`
+	PipelineId             *string                      `json:"pipeline_id,omitempty"`
+	ProjectId              *string                      `json:"project_id,omitempty"`
+	RequestIdentityVersion *int                         `json:"request_identity_version,omitempty"`
+	RequestedSelection     *DeploymentPipelineSelection `json:"requested_selection,omitempty"`
+	RequiredCapabilities   *[]string                    `json:"required_capabilities,omitempty"`
+	Steps                  []DeploymentPipelineStep     `json:"steps"`
+	Strategy               string                       `json:"strategy"`
+	Version                int                          `json:"version"`
+}
+
+// DeploymentPipelineExecution defines model for DeploymentPipelineExecution.
+type DeploymentPipelineExecution struct {
+	// AvailableControls Candidate Native actions from last observed progress; the site remains authoritative.
+	AvailableControls *[]DeploymentPipelineExecutionAvailableControls `json:"available_controls,omitempty"`
+	Definition        DeploymentPipelineDefinition                    `json:"definition"`
+
+	// NativeLogs Captured Native execution uses retained central phase logs.
+	NativeLogs      *bool                         `json:"native_logs,omitempty"`
+	Origin          *DeploymentPipelineOrigin     `json:"origin,omitempty"`
+	Plan            *DeploymentPipelinePlanStatus `json:"plan,omitempty"`
+	Progress        DeploymentPipelineProgress    `json:"progress"`
+	ReplannedFromId *openapi_types.UUID           `json:"replanned_from_id,omitempty"`
+	SourcePlanId    *openapi_types.UUID           `json:"source_plan_id,omitempty"`
+}
+
+// DeploymentPipelineExecutionAvailableControls defines model for DeploymentPipelineExecution.AvailableControls.
+type DeploymentPipelineExecutionAvailableControls string
+
+// DeploymentPipelineLifecycle defines model for DeploymentPipelineLifecycle.
+type DeploymentPipelineLifecycle struct {
+	AttentionReason       *string             `json:"attention_reason,omitempty"`
+	Digest                string              `json:"digest"`
+	InfrastructureApplied bool                `json:"infrastructure_applied"`
+	Phase                 string              `json:"phase"`
+	PipelineId            *openapi_types.UUID `json:"pipeline_id,omitempty"`
+	PlanSubject           *string             `json:"plan_subject,omitempty"`
+	Reference             PipelineReference   `json:"reference"`
+	Version               int                 `json:"version"`
+	VersionId             *openapi_types.UUID `json:"version_id,omitempty"`
+}
+
+// DeploymentPipelineOrigin defines model for DeploymentPipelineOrigin.
+type DeploymentPipelineOrigin struct {
+	ObservationRunId *openapi_types.UUID `json:"observation_run_id,omitempty"`
+	OperationRef     *string             `json:"operation_ref,omitempty"`
+	PluginId         string              `json:"plugin_id"`
+	RequestId        string              `json:"request_id"`
+}
+
+// DeploymentPipelinePlanStatus defines model for DeploymentPipelinePlanStatus.
+type DeploymentPipelinePlanStatus struct {
+	ApplyDeploymentId   *openapi_types.UUID               `json:"apply_deployment_id,omitempty"`
+	BaseDeploymentId    *openapi_types.UUID               `json:"base_deployment_id,omitempty"`
+	CanReplan           bool                              `json:"can_replan"`
+	CurrentDeploymentId *openapi_types.UUID               `json:"current_deployment_id,omitempty"`
+	Reason              *string                           `json:"reason,omitempty"`
+	State               DeploymentPipelinePlanStatusState `json:"state"`
+	Subject             *string                           `json:"subject,omitempty"`
+}
+
+// DeploymentPipelinePlanStatusState defines model for DeploymentPipelinePlanStatus.State.
+type DeploymentPipelinePlanStatusState string
+
+// DeploymentPipelinePolicy defines model for DeploymentPipelinePolicy.
+type DeploymentPipelinePolicy struct {
+	AllowedVersionIds            []openapi_types.UUID                `json:"allowed_version_ids"`
+	DefaultVersionId             *openapi_types.UUID                 `json:"default_version_id,omitempty"`
+	Enabled                      bool                                `json:"enabled"`
+	EnvironmentDefaultVersionIds *map[string]openapi_types.UUID      `json:"environment_default_version_ids,omitempty"`
+	ResourceVersion              int64                               `json:"resource_version"`
+	RollbackDefaults             *DeploymentPipelineRollbackDefaults `json:"rollback_defaults,omitempty"`
+	UpdatedAt                    *time.Time                          `json:"updated_at,omitempty"`
+	UpdatedBy                    *openapi_types.UUID                 `json:"updated_by,omitempty"`
+}
+
+// DeploymentPipelinePostRepairAuthority Public metadata for an accepted signed post-task repair. It does not authorize Plan or Apply.
+type DeploymentPipelinePostRepairAuthority struct {
+	ControlId openapi_types.UUID `json:"control_id"`
+	ExpiresAt time.Time          `json:"expires_at"`
+}
+
+// DeploymentPipelineProgress defines model for DeploymentPipelineProgress.
+type DeploymentPipelineProgress struct {
+	ApplyChanges          *PipelineResourceChanges            `json:"apply_changes,omitempty"`
+	ApprovalDecision      *DeploymentPipelineApprovalDecision `json:"approval_decision,omitempty"`
+	Changes               *PipelineResourceChanges            `json:"changes,omitempty"`
+	Cost                  *DeploymentPipelineCostComparison   `json:"cost,omitempty"`
+	CreatedAt             time.Time                           `json:"created_at"`
+	EnvironmentId         openapi_types.UUID                  `json:"environment_id"`
+	ErrorCode             *string                             `json:"error_code,omitempty"`
+	FailedStep            *string                             `json:"failed_step,omitempty"`
+	Id                    openapi_types.UUID                  `json:"id"`
+	InfrastructureApplied bool                                `json:"infrastructure_applied"`
+	LastReceivedAt        *time.Time                          `json:"last_received_at,omitempty"`
+	LogCapture            *NativePhaseLogDescriptor           `json:"log_capture,omitempty"`
+	LogReferences         *[]NativePhaseLogDescriptor         `json:"log_references,omitempty"`
+	LogReferencesLimited  *bool                               `json:"log_references_limited,omitempty"`
+	Phase                 string                              `json:"phase"`
+	PlanChanges           *PipelineResourceChanges            `json:"plan_changes,omitempty"`
+
+	// PostRepair Public metadata for an accepted signed post-task repair. It does not authorize Plan or Apply.
+	PostRepair *DeploymentPipelinePostRepairAuthority            `json:"post_repair,omitempty"`
+	Revision   int64                                             `json:"revision"`
+	Steps      nullable.Nullable[[]DeploymentPipelineStepResult] `json:"steps"`
+	Subject    *string                                           `json:"subject,omitempty"`
+}
+
+// DeploymentPipelineRollbackDefaults defines model for DeploymentPipelineRollbackDefaults.
+type DeploymentPipelineRollbackDefaults struct {
+	DefaultVersionId             *openapi_types.UUID            `json:"default_version_id,omitempty"`
+	EnvironmentDefaultVersionIds *map[string]openapi_types.UUID `json:"environment_default_version_ids,omitempty"`
+}
+
+// DeploymentPipelineSelection defines model for DeploymentPipelineSelection.
+type DeploymentPipelineSelection struct {
+	// Id Immutable published pipeline Version UUID or an eligible builtin recipe ID.
+	Id      string `json:"id"`
+	Version int    `json:"version"`
+}
+
+// DeploymentPipelineStep defines model for DeploymentPipelineStep.
+type DeploymentPipelineStep struct {
+	Id         string                 `json:"id"`
+	Parameters map[string]interface{} `json:"parameters"`
+	Phase      string                 `json:"phase"`
+	ToolId     string                 `json:"tool_id"`
+}
+
+// DeploymentPipelineStepOutcome defines model for DeploymentPipelineStepOutcome.
+type DeploymentPipelineStepOutcome struct {
+	Meaning     *string `json:"meaning,omitempty"`
+	ToolId      *string `json:"tool_id,omitempty"`
+	ToolName    *string `json:"tool_name,omitempty"`
+	ToolVersion *string `json:"tool_version,omitempty"`
+	Verdict     string  `json:"verdict"`
+}
+
+// DeploymentPipelineStepResult defines model for DeploymentPipelineStepResult.
+type DeploymentPipelineStepResult struct {
+	Code    *string                        `json:"code,omitempty"`
+	Id      string                         `json:"id"`
+	Outcome *DeploymentPipelineStepOutcome `json:"outcome,omitempty"`
+	Phase   string                         `json:"phase"`
+	Status  string                         `json:"status"`
+}
+
+// DeploymentPipelineSummary defines model for DeploymentPipelineSummary.
+type DeploymentPipelineSummary struct {
+	Id                    string `json:"id"`
+	InfrastructureApplied bool   `json:"infrastructure_applied"`
+	Name                  string `json:"name"`
+	Phase                 string `json:"phase"`
+	Strategy              string `json:"strategy"`
+	Version               int    `json:"version"`
+}
+
 // DeploymentQueueCancelBody defines model for DeploymentQueueCancelBody.
 type DeploymentQueueCancelBody struct {
 	// Reason Why the request is no longer wanted.
@@ -982,8 +1633,8 @@ type DeploymentQueueItem struct {
 	ProjectId string `json:"project_id"`
 
 	// ReasonCode Why the item was cancelled, expired or rejected, for example `cancelled`, `expired`, `environment_deleting`,
-	// `outcome_unreconciled`, `deployment_base_changed`, `previous_deployment_failed`, `pin_protection` or
-	// `actor_forbidden`.
+	// `outcome_unreconciled`, `deployment_base_changed`, `job_runner_retired`, `previous_deployment_failed`,
+	// `pin_protection` or `actor_forbidden`.
 	ReasonCode *string `json:"reason_code,omitempty"`
 
 	// ReasonDeploymentId The Deployment the reason refers to: for `previous_deployment_failed` the failed Deployment the item waited
@@ -1040,7 +1691,10 @@ type DeploymentResultsUpdateBody struct {
 	Error *Error `json:"error,omitempty"`
 
 	// Metadata The metadata produced by the resources involved in the deployment.
-	Metadata          DeploymentResultMetadata `json:"metadata,omitempty"`
+	Metadata DeploymentResultMetadata `json:"metadata,omitempty"`
+
+	// NoEffectReceipt Authenticated site evidence that a terminal imported pipeline claimed no mutating effect. Bound to the exact signed command payload.
+	NoEffectReceipt   *PipelineNoEffectReceipt `json:"no_effect_receipt,omitempty"`
 	ObservationResult *ObservationResult       `json:"observation_result,omitempty"`
 
 	// Outputs The encrypted outputs produced by the runner.
@@ -1100,7 +1754,8 @@ type DeploymentSummary struct {
 	// OrgId The Organization ID
 	//
 	// Example: my-org
-	OrgId OrganizationId `json:"org_id"`
+	OrgId    OrganizationId             `json:"org_id"`
+	Pipeline *DeploymentPipelineSummary `json:"pipeline,omitempty"`
 
 	// PlanOnly Whether the deployment is executed in plan mode.
 	//
@@ -1191,6 +1846,76 @@ type EnvironmentFenceCode string
 // Example: acknowledge-outcome
 type EnvironmentFenceRemedy string
 
+// EnvironmentHandoff defines model for EnvironmentHandoff.
+type EnvironmentHandoff struct {
+	ActorId openapi_types.UUID `json:"actor_id"`
+
+	// AnchorDeploymentId The state Deployment the target continues from. Omitted when the Environment had none.
+	AnchorDeploymentId    *openapi_types.UUID  `json:"anchor_deployment_id,omitempty"`
+	AttestedDeploymentIds []openapi_types.UUID `json:"attested_deployment_ids"`
+
+	// CoreEpoch The Environment admission epoch Core's commit advanced to. Omitted until committed.
+	CoreEpoch *int64 `json:"core_epoch,omitempty"`
+
+	// CreatedAt When the Data Plane prepared the hand-over. Omitted when state is.
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// DryRun True for a dry run. A dry run over a prepared hand-over answers that record with state prepared, after Core checked that repeating it would commit.
+	DryRun          bool               `json:"dry_run"`
+	EnvironmentUuid openapi_types.UUID `json:"environment_uuid"`
+	FromRunnerId    string             `json:"from_runner_id"`
+
+	// HandoffId Derived from the organization, the Environment and the target Runner, so a retry names the same hand-over.
+	HandoffId openapi_types.UUID `json:"handoff_id"`
+	Reason    string             `json:"reason"`
+
+	// Replayed True when an earlier request had already committed this hand-over.
+	Replayed bool   `json:"replayed"`
+	RunnerId string `json:"runner_id"`
+
+	// State prepared while Core has not confirmed the hand-over; every Deployment of the Environment is refused then. committed once both sides recorded it. Omitted only for the dry run of a new hand-over, which records nothing.
+	State *EnvironmentHandoffState `json:"state,omitempty"`
+}
+
+// EnvironmentHandoffState prepared while Core has not confirmed the hand-over; every Deployment of the Environment is refused then. committed once both sides recorded it. Omitted only for the dry run of a new hand-over, which records nothing.
+type EnvironmentHandoffState string
+
+// EnvironmentHandoffBlocker defines model for EnvironmentHandoffBlocker.
+type EnvironmentHandoffBlocker struct {
+	Code string `json:"code"`
+
+	// DeploymentId The Deployment the blocker is about, if any.
+	DeploymentId *openapi_types.UUID `json:"deployment_id,omitempty"`
+	Message      string              `json:"message"`
+}
+
+// EnvironmentHandoffRefusal A standard error whose code is the first blocker's; details lists every blocker.
+type EnvironmentHandoffRefusal struct {
+	Details struct {
+		// Blockers The Data Plane's blockers in check order, then Core's first failed precondition. Codes: already_handed_over_differently, target_not_qualified, target_without_state_guard (the target agent does not announce state.guard.v1), current_runner_differs, environment_busy, outcome_unreconciled (a failed Deployment or observation with an unknown outcome fences the Environment; acknowledging its outcome lifts it), runner_stop_unproven (an earlier state-writing Deployment has no Runner stop proof; attest_legacy_writers_stopped covers it once its dispatch window closed) and Core's environment_not_active, environment_already_native_first, plugin_operation_open, rules_do_not_select_target, state_configuration_differs and plugin_actor_forbidden, which refuses the actor who prepared the hand-over.
+		Blockers []EnvironmentHandoffBlocker `json:"blockers"`
+	} `json:"details"`
+
+	// Error Example: environment_busy
+	Error   string `json:"error"`
+	Message string `json:"message"`
+}
+
+// EnvironmentHandoffRequest defines model for EnvironmentHandoffRequest.
+type EnvironmentHandoffRequest struct {
+	// AttestLegacyWritersStopped Attest that every earlier state-writing Deployment without Runner stop proof has stopped. Accepted only for terminal Deployments whose dispatch window has closed; the hand-over records which ones. Requires deployment.outcome.acknowledge on the Environment.
+	AttestLegacyWritersStopped *bool `json:"attest_legacy_writers_stopped,omitempty"`
+
+	// DryRun Run every check and write nothing.
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// Reason Recorded with the hand-over. Repeating a recorded hand-over ignores this request's reason and answers the original one.
+	Reason string `json:"reason"`
+
+	// RunnerId The Native Runner that takes over the Environment's state. The Runner rules must select it.
+	RunnerId string `json:"runner_id"`
+}
+
 // Error A standard error response
 type Error struct {
 	// Details An optional payload of metadata associated with the error.
@@ -1217,6 +1942,7 @@ type ExternalDeploymentAdmissionBody struct {
 	FirstForwardDeploymentId *openapi_types.UUID                            `json:"first_forward_deployment_id,omitempty"`
 	Mode                     ExternalDeploymentAdmissionBodyMode            `json:"mode"`
 	OperationRef             openapi_types.UUID                             `json:"operation_ref"`
+	Pipeline                 *PipelineReference                             `json:"pipeline,omitempty"`
 	Plan                     *ExternalDeploymentAdmissionPlan               `json:"plan,omitempty"`
 	ProjectId                string                                         `json:"project_id"`
 	ProjectUuid              openapi_types.UUID                             `json:"project_uuid"`
@@ -1261,14 +1987,15 @@ type ExternalDeploymentPlanBody struct {
 // ExternalDeploymentPlanResponse defines model for ExternalDeploymentPlanResponse.
 type ExternalDeploymentPlanResponse struct {
 	// Diff Describes a diff between the resource graphs of two deployments.
-	Diff                      DeploymentDiff            `json:"diff"`
-	EffectiveBaseDeploymentId openapi_types.UUID        `json:"effective_base_deployment_id"`
-	EnvironmentUuid           openapi_types.UUID        `json:"environment_uuid"`
-	Fingerprint               string                    `json:"fingerprint"`
-	Graph                     ExternalGraphStructure    `json:"graph"`
-	Manifest                  ExternalManifestStructure `json:"manifest"`
-	ModuleVersions            []ExternalModuleInventory `json:"module_versions"`
-	SnapshotId                openapi_types.UUID        `json:"snapshot_id"`
+	Diff                      DeploymentDiff              `json:"diff"`
+	EffectiveBaseDeploymentId openapi_types.UUID          `json:"effective_base_deployment_id"`
+	EnvironmentUuid           openapi_types.UUID          `json:"environment_uuid"`
+	Fingerprint               string                      `json:"fingerprint"`
+	Graph                     ExternalGraphStructure      `json:"graph"`
+	Manifest                  ExternalManifestStructure   `json:"manifest"`
+	ModuleVersions            []ExternalModuleInventory   `json:"module_versions"`
+	Pipelines                 *DeploymentPipelineBindings `json:"pipelines,omitempty"`
+	SnapshotId                openapi_types.UUID          `json:"snapshot_id"`
 }
 
 // ExternalDeploymentReadinessBody defines model for ExternalDeploymentReadinessBody.
@@ -1284,6 +2011,7 @@ type ExternalDeploymentReadinessResponse struct {
 // ExternalDeploymentStatusResponse defines model for ExternalDeploymentStatusResponse.
 type ExternalDeploymentStatusResponse struct {
 	AdmissionBaseDeploymentId   *openapi_types.UUID                  `json:"admission_base_deployment_id,omitempty"`
+	AdmissionClosed             *bool                                `json:"admission_closed,omitempty"`
 	CompletedAt                 *time.Time                           `json:"completed_at,omitempty"`
 	CreatedAt                   time.Time                            `json:"created_at"`
 	DeploymentId                openapi_types.UUID                   `json:"deployment_id"`
@@ -1296,6 +2024,7 @@ type ExternalDeploymentStatusResponse struct {
 	Mode                        ExternalDeploymentStatusResponseMode `json:"mode"`
 	ModuleVersions              map[string]openapi_types.UUID        `json:"module_versions"`
 	OperationRef                openapi_types.UUID                   `json:"operation_ref"`
+	Pipeline                    *DeploymentPipelineLifecycle         `json:"pipeline,omitempty"`
 	ProjectId                   string                               `json:"project_id"`
 	ProjectUuid                 openapi_types.UUID                   `json:"project_uuid"`
 	ReceiptCreatedAt            time.Time                            `json:"receipt_created_at"`
@@ -1552,6 +2281,50 @@ type ModuleTestDeploymentCreateBody struct {
 	DraftTestSnapshots map[string]openapi_types.UUID `json:"draft_test_snapshots"`
 }
 
+// NativePhaseLogAuthority defines model for NativePhaseLogAuthority.
+type NativePhaseLogAuthority struct {
+	CaptureRevision int64                        `json:"capture_revision"`
+	CommandDigest   string                       `json:"command_digest"`
+	DeploymentId    openapi_types.UUID           `json:"deployment_id"`
+	EnvironmentId   openapi_types.UUID           `json:"environment_id"`
+	ExecutionId     string                       `json:"execution_id"`
+	Inherited       *bool                        `json:"inherited,omitempty"`
+	OrganizationId  string                       `json:"organization_id"`
+	Phase           NativePhaseLogAuthorityPhase `json:"phase"`
+	SourcePlanId    *openapi_types.UUID          `json:"source_plan_id,omitempty"`
+	SourceSubject   *string                      `json:"source_subject,omitempty"`
+	StepId          *string                      `json:"step_id,omitempty"`
+	Subject         *string                      `json:"subject,omitempty"`
+	Target          struct {
+		PipelineVersion          string             `json:"pipeline_version"`
+		RunnerId                 string             `json:"runner_id"`
+		RunnerUuid               openapi_types.UUID `json:"runner_uuid"`
+		RuntimeVersion           string             `json:"runtime_version"`
+		StateBackendType         string             `json:"state_backend_type"`
+		StateConfigurationDigest string             `json:"state_configuration_digest"`
+		ToolsDigest              string             `json:"tools_digest"`
+	} `json:"target"`
+}
+
+// NativePhaseLogAuthorityPhase defines model for NativePhaseLogAuthority.Phase.
+type NativePhaseLogAuthorityPhase string
+
+// NativePhaseLogDescriptor defines model for NativePhaseLogDescriptor.
+type NativePhaseLogDescriptor struct {
+	Authority        NativePhaseLogAuthority         `json:"authority"`
+	CiphertextBytes  *int                            `json:"ciphertext_bytes,omitempty"`
+	CiphertextSha256 *string                         `json:"ciphertext_sha256,omitempty"`
+	ObjectKey        *string                         `json:"object_key,omitempty"`
+	Status           NativePhaseLogDescriptorStatus  `json:"status"`
+	Version          NativePhaseLogDescriptorVersion `json:"version"`
+}
+
+// NativePhaseLogDescriptorStatus defines model for NativePhaseLogDescriptor.Status.
+type NativePhaseLogDescriptorStatus string
+
+// NativePhaseLogDescriptorVersion defines model for NativePhaseLogDescriptor.Version.
+type NativePhaseLogDescriptorVersion int
+
 // ObservationChange defines model for ObservationChange.
 type ObservationChange struct {
 	Actions      []ObservationChangeActions `json:"actions"`
@@ -1620,6 +2393,36 @@ type PendingEnvironmentChanges struct {
 // PendingEnvironmentChangesCode Example: result_may_change
 type PendingEnvironmentChangesCode string
 
+// PipelineNoEffectReceipt Authenticated site evidence that a terminal imported pipeline claimed no mutating effect. Bound to the exact signed command payload.
+type PipelineNoEffectReceipt struct {
+	CommandSha256 string                         `json:"command_sha256"`
+	Effect        PipelineNoEffectReceiptEffect  `json:"effect"`
+	Version       PipelineNoEffectReceiptVersion `json:"version"`
+}
+
+// PipelineNoEffectReceiptEffect defines model for PipelineNoEffectReceipt.Effect.
+type PipelineNoEffectReceiptEffect string
+
+// PipelineNoEffectReceiptVersion defines model for PipelineNoEffectReceipt.Version.
+type PipelineNoEffectReceiptVersion string
+
+// PipelineReference defines model for PipelineReference.
+type PipelineReference struct {
+	Builtin   *PipelineReferenceBuiltin `json:"builtin,omitempty"`
+	Digest    string                    `json:"digest"`
+	VersionId *openapi_types.UUID       `json:"version_id,omitempty"`
+}
+
+// PipelineReferenceBuiltin defines model for PipelineReference.Builtin.
+type PipelineReferenceBuiltin string
+
+// PipelineResourceChanges defines model for PipelineResourceChanges.
+type PipelineResourceChanges struct {
+	Add    int `json:"add"`
+	Change int `json:"change"`
+	Remove int `json:"remove"`
+}
+
 // ResourceClass A resource class requested by the resource graph. 'default' is the default value.
 //
 // Example: classic
@@ -1685,6 +2488,9 @@ type PageTokenQueryParam = string
 
 // PerPageQueryParam defines model for perPageQueryParam.
 type PerPageQueryParam = int
+
+// PipelineIdempotencyKeyHeader defines model for pipelineIdempotencyKeyHeader.
+type PipelineIdempotencyKeyHeader = string
 
 // PluginIdPathParam defines model for pluginIdPathParam.
 type PluginIdPathParam = string
@@ -1783,10 +2589,8 @@ type ListDeploymentsParams struct {
 	ProjectId *ProjectIdQueryParam `form:"project_id,omitempty" json:"project_id,omitempty"`
 
 	// EnvId The Environment ID
-	EnvId *EnvIdQueryParam `form:"env_id,omitempty" json:"env_id,omitempty"`
-
-	// PerPage The maximum number of items to return in a page of results
-	PerPage *PerPageQueryParam `form:"per_page,omitempty" json:"per_page,omitempty"`
+	EnvId   *EnvIdQueryParam `form:"env_id,omitempty" json:"env_id,omitempty"`
+	PerPage *int             `form:"per_page,omitempty" json:"per_page,omitempty"`
 
 	// Page The page token to request from
 	Page *PageTokenQueryParam `form:"page,omitempty" json:"page,omitempty"`
@@ -1796,6 +2600,10 @@ type ListDeploymentsParams struct {
 
 	// ByStatus Filter deployments by status
 	ByStatus *ByStatusQueryParam `form:"by_status,omitempty" json:"by_status,omitempty"`
+
+	// Q Literal search over deployment ID, creator ID, project/environment slug and pipeline name or ID.
+	Q           *string                           `form:"q,omitempty" json:"q,omitempty"`
+	QuickFilter *ListDeploymentsParamsQuickFilter `form:"quick_filter,omitempty" json:"quick_filter,omitempty"`
 }
 
 // ListDeploymentsParamsByMode defines parameters for ListDeployments.
@@ -1803,6 +2611,9 @@ type ListDeploymentsParamsByMode string
 
 // ListDeploymentsParamsByStatus defines parameters for ListDeployments.
 type ListDeploymentsParamsByStatus string
+
+// ListDeploymentsParamsQuickFilter defines parameters for ListDeployments.
+type ListDeploymentsParamsQuickFilter string
 
 // CreateDeploymentParams defines parameters for CreateDeployment.
 type CreateDeploymentParams struct {
@@ -1824,9 +2635,24 @@ type GetDeploymentLogsParams struct {
 	// Decrypt Return plaintext using the server-managed log identity. Requires deployment_logs_read on the deployment Environment (or organization). Cannot be combined with DecryptKey; returns 409 when no managed identity is retained.
 	Decrypt *bool `form:"decrypt,omitempty" json:"decrypt,omitempty"`
 
+	// Phase Native phase; defaults to plan for a plan-only Deployment and apply otherwise.
+	Phase *GetDeploymentLogsParamsPhase `form:"phase,omitempty" json:"phase,omitempty"`
+
+	// ExecutionId Exact captured Native execution identity.
+	ExecutionId *string `form:"execution_id,omitempty" json:"execution_id,omitempty"`
+
+	// CaptureRevision Exact positive Native capture revision; omitted selects the greatest accepted revision.
+	CaptureRevision *int64 `form:"capture_revision,omitempty" json:"capture_revision,omitempty"`
+
+	// Subject Exact displayed Plan subject; use an empty value for failed diagnostics without a subject.
+	Subject *string `form:"subject,omitempty" json:"subject,omitempty"`
+
 	// DecryptKey The private key needed to decrypt the logs. It should be an 'age' private key (see https://age-encryption.org).
 	DecryptKey *string `json:"DecryptKey,omitempty"`
 }
+
+// GetDeploymentLogsParamsPhase defines parameters for GetDeploymentLogs.
+type GetDeploymentLogsParamsPhase string
 
 // WaitForDeploymentCompleteParams defines parameters for WaitForDeploymentComplete.
 type WaitForDeploymentCompleteParams struct {
@@ -1837,6 +2663,29 @@ type WaitForDeploymentCompleteParams struct {
 // GetDeploymentBundleParams defines parameters for GetDeploymentBundle.
 type GetDeploymentBundleParams struct {
 	XDeploymentToken string `json:"X-Deployment-Token"`
+}
+
+// ApplyDeploymentPipelinePlanJSONBody defines parameters for ApplyDeploymentPipelinePlan.
+type ApplyDeploymentPipelinePlanJSONBody struct {
+	Subject string `json:"subject"`
+}
+
+// ApplyDeploymentPipelinePlanParams defines parameters for ApplyDeploymentPipelinePlan.
+type ApplyDeploymentPipelinePlanParams struct {
+	IdempotencyKey PipelineIdempotencyKeyHeader `json:"Idempotency-Key"`
+}
+
+// ReplanDeploymentPipelinePlanJSONBody defines parameters for ReplanDeploymentPipelinePlan.
+type ReplanDeploymentPipelinePlanJSONBody = map[string]interface{}
+
+// ReplanDeploymentPipelinePlanParams defines parameters for ReplanDeploymentPipelinePlan.
+type ReplanDeploymentPipelinePlanParams struct {
+	IdempotencyKey PipelineIdempotencyKeyHeader `json:"Idempotency-Key"`
+}
+
+// CreateDeploymentPipelineControlParams defines parameters for CreateDeploymentPipelineControl.
+type CreateDeploymentPipelineControlParams struct {
+	IdempotencyKey PipelineIdempotencyKeyHeader `json:"Idempotency-Key"`
 }
 
 // UpdateDeploymentResultsParams defines parameters for UpdateDeploymentResults.
@@ -1891,6 +2740,15 @@ type CancelDeploymentQueueItemJSONRequestBody = DeploymentQueueCancelBody
 // CreateDeploymentJSONRequestBody defines body for CreateDeployment for application/json ContentType.
 type CreateDeploymentJSONRequestBody = DeploymentCreateBody
 
+// ApplyDeploymentPipelinePlanJSONRequestBody defines body for ApplyDeploymentPipelinePlan for application/json ContentType.
+type ApplyDeploymentPipelinePlanJSONRequestBody ApplyDeploymentPipelinePlanJSONBody
+
+// ReplanDeploymentPipelinePlanJSONRequestBody defines body for ReplanDeploymentPipelinePlan for application/json ContentType.
+type ReplanDeploymentPipelinePlanJSONRequestBody = ReplanDeploymentPipelinePlanJSONBody
+
+// CreateDeploymentPipelineControlJSONRequestBody defines body for CreateDeploymentPipelineControl for application/json ContentType.
+type CreateDeploymentPipelineControlJSONRequestBody = DeploymentPipelineControlIntent
+
 // UpdateDeploymentResultsJSONRequestBody defines body for UpdateDeploymentResults for application/json ContentType.
 type UpdateDeploymentResultsJSONRequestBody = DeploymentResultsUpdateBody
 
@@ -1902,6 +2760,9 @@ type UpdateMetadataKeyJSONRequestBody = MetadataKeyUpdateBody
 
 // CreateModuleTestDeploymentJSONRequestBody defines body for CreateModuleTestDeployment for application/json ContentType.
 type CreateModuleTestDeploymentJSONRequestBody = ModuleTestDeploymentCreateBody
+
+// HandOverEnvironmentRunnerJSONRequestBody defines body for HandOverEnvironmentRunner for application/json ContentType.
+type HandOverEnvironmentRunnerJSONRequestBody = EnvironmentHandoffRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1962,6 +2823,21 @@ type ServerInterface interface {
 	// GetDeploymentEncryptedOutputs Get the encrypted outputs produced by the deployment.
 	// (GET /orgs/{orgId}/deployments/{deploymentId}/encrypted-outputs)
 	GetDeploymentEncryptedOutputs(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam) error
+	// GetDeploymentPipeline Read the retained pipeline execution and manual Plan eligibility.
+	// (GET /orgs/{orgId}/deployments/{deploymentId}/pipeline)
+	GetDeploymentPipeline(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam) error
+	// ApplyDeploymentPipelinePlan Apply this exact saved Plan once through ordinary Deployment admission.
+	// (POST /orgs/{orgId}/deployments/{deploymentId}/pipeline/actions/apply-plan)
+	ApplyDeploymentPipelinePlan(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam, params ApplyDeploymentPipelinePlanParams) error
+	// ReplanDeploymentPipelinePlan Create a new manual Plan without changing or applying this saved Plan.
+	// (POST /orgs/{orgId}/deployments/{deploymentId}/pipeline/actions/replan)
+	ReplanDeploymentPipelinePlan(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam, params ReplanDeploymentPipelinePlanParams) error
+	// CreateDeploymentPipelineControl Queue an immutable signed control for the accepted Native execution.
+	// (POST /orgs/{orgId}/deployments/{deploymentId}/pipeline/controls)
+	CreateDeploymentPipelineControl(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam, params CreateDeploymentPipelineControlParams) error
+	// GetDeploymentPipelineControl Read retained control delivery or the immutable applied/refused result.
+	// (GET /orgs/{orgId}/deployments/{deploymentId}/pipeline/controls/{controlId})
+	GetDeploymentPipelineControl(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam, controlId openapi_types.UUID) error
 	// ListDeploymentResourceNodes List resource nodes for a deployment
 	// (GET /orgs/{orgId}/deployments/{deploymentId}/resources)
 	ListDeploymentResourceNodes(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam) error
@@ -1992,6 +2868,15 @@ type ServerInterface interface {
 	// CreateModuleTestDeployment Create a new deployment in the target project and environment.
 	// (POST /orgs/{orgId}/module-test-deployments)
 	CreateModuleTestDeployment(ctx echo.Context, orgId OrgIdPathParam, params CreateModuleTestDeploymentParams) error
+	// ListDeploymentPipelines List project pipelines qualified for the Environment's selected Runner.
+	// (GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/deployment-pipelines)
+	ListDeploymentPipelines(ctx echo.Context, orgId OrgIdPathParam, projectId string, envId string) error
+	// GetEnvironmentRunnerHandoff Read the Environment's hand-over to a Native Runner.
+	// (GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner)
+	GetEnvironmentRunnerHandoff(ctx echo.Context, orgId OrgIdPathParam, projectId string, envId string) error
+	// HandOverEnvironmentRunner Hand an Environment over to one Native Runner on its unchanged state configuration.
+	// (POST /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner)
+	HandOverEnvironmentRunner(ctx echo.Context, orgId OrgIdPathParam, projectId string, envId string) error
 }
 
 // ServerInterfaceWrapper converts echo contexts to parameters.
@@ -2359,6 +3244,20 @@ func (w *ServerInterfaceWrapper) ListDeployments(ctx echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter by_status: %s", err))
 	}
 
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", ctx.QueryParams(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter q: %s", err))
+	}
+
+	// ------------- Optional query parameter "quick_filter" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "quick_filter", ctx.QueryParams(), &params.QuickFilter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter quick_filter: %s", err))
+	}
+
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.ListDeployments(ctx, orgId, params)
 	return err
@@ -2493,6 +3392,34 @@ func (w *ServerInterfaceWrapper) GetDeploymentLogs(ctx echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter decrypt: %s", err))
 	}
 
+	// ------------- Optional query parameter "phase" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "phase", ctx.QueryParams(), &params.Phase, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter phase: %s", err))
+	}
+
+	// ------------- Optional query parameter "execution_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "execution_id", ctx.QueryParams(), &params.ExecutionId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter execution_id: %s", err))
+	}
+
+	// ------------- Optional query parameter "capture_revision" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "capture_revision", ctx.QueryParams(), &params.CaptureRevision, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter capture_revision: %s", err))
+	}
+
+	// ------------- Optional query parameter "subject" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "subject", ctx.QueryParams(), &params.Subject, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter subject: %s", err))
+	}
+
 	headers := ctx.Request().Header
 	// ------------- Optional header parameter "DecryptKey" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("DecryptKey")]; found {
@@ -2619,6 +3546,210 @@ func (w *ServerInterfaceWrapper) GetDeploymentEncryptedOutputs(ctx echo.Context)
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.GetDeploymentEncryptedOutputs(ctx, orgId, deploymentId)
+	return err
+}
+
+// GetDeploymentPipeline converts echo context to params.
+func (w *ServerInterfaceWrapper) GetDeploymentPipeline(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", ctx.Param("orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter orgId: %s", err))
+	}
+
+	// ------------- Path parameter "deploymentId" -------------
+	var deploymentId DeploymentIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deploymentId", ctx.Param("deploymentId"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter deploymentId: %s", err))
+	}
+
+	ctx.Set(string(UserIdHeaderScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetDeploymentPipeline(ctx, orgId, deploymentId)
+	return err
+}
+
+// ApplyDeploymentPipelinePlan converts echo context to params.
+func (w *ServerInterfaceWrapper) ApplyDeploymentPipelinePlan(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", ctx.Param("orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter orgId: %s", err))
+	}
+
+	// ------------- Path parameter "deploymentId" -------------
+	var deploymentId DeploymentIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deploymentId", ctx.Param("deploymentId"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter deploymentId: %s", err))
+	}
+
+	ctx.Set(string(UserIdHeaderScopes), []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ApplyDeploymentPipelinePlanParams
+
+	headers := ctx.Request().Header
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey PipelineIdempotencyKeyHeader
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for Idempotency-Key, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter Idempotency-Key: %s", err))
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+	} else {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Header parameter Idempotency-Key is required, but not found"))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ApplyDeploymentPipelinePlan(ctx, orgId, deploymentId, params)
+	return err
+}
+
+// ReplanDeploymentPipelinePlan converts echo context to params.
+func (w *ServerInterfaceWrapper) ReplanDeploymentPipelinePlan(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", ctx.Param("orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter orgId: %s", err))
+	}
+
+	// ------------- Path parameter "deploymentId" -------------
+	var deploymentId DeploymentIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deploymentId", ctx.Param("deploymentId"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter deploymentId: %s", err))
+	}
+
+	ctx.Set(string(UserIdHeaderScopes), []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReplanDeploymentPipelinePlanParams
+
+	headers := ctx.Request().Header
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey PipelineIdempotencyKeyHeader
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for Idempotency-Key, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter Idempotency-Key: %s", err))
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+	} else {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Header parameter Idempotency-Key is required, but not found"))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ReplanDeploymentPipelinePlan(ctx, orgId, deploymentId, params)
+	return err
+}
+
+// CreateDeploymentPipelineControl converts echo context to params.
+func (w *ServerInterfaceWrapper) CreateDeploymentPipelineControl(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", ctx.Param("orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter orgId: %s", err))
+	}
+
+	// ------------- Path parameter "deploymentId" -------------
+	var deploymentId DeploymentIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deploymentId", ctx.Param("deploymentId"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter deploymentId: %s", err))
+	}
+
+	ctx.Set(string(UserIdHeaderScopes), []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDeploymentPipelineControlParams
+
+	headers := ctx.Request().Header
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey PipelineIdempotencyKeyHeader
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for Idempotency-Key, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter Idempotency-Key: %s", err))
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+	} else {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Header parameter Idempotency-Key is required, but not found"))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.CreateDeploymentPipelineControl(ctx, orgId, deploymentId, params)
+	return err
+}
+
+// GetDeploymentPipelineControl converts echo context to params.
+func (w *ServerInterfaceWrapper) GetDeploymentPipelineControl(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", ctx.Param("orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter orgId: %s", err))
+	}
+
+	// ------------- Path parameter "deploymentId" -------------
+	var deploymentId DeploymentIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deploymentId", ctx.Param("deploymentId"), &deploymentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter deploymentId: %s", err))
+	}
+
+	// ------------- Path parameter "controlId" -------------
+	var controlId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "controlId", ctx.Param("controlId"), &controlId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter controlId: %s", err))
+	}
+
+	ctx.Set(string(UserIdHeaderScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetDeploymentPipelineControl(ctx, orgId, deploymentId, controlId)
 	return err
 }
 
@@ -2943,6 +4074,108 @@ func (w *ServerInterfaceWrapper) CreateModuleTestDeployment(ctx echo.Context) er
 	return err
 }
 
+// ListDeploymentPipelines converts echo context to params.
+func (w *ServerInterfaceWrapper) ListDeploymentPipelines(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", ctx.Param("orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter orgId: %s", err))
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", ctx.Param("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter projectId: %s", err))
+	}
+
+	// ------------- Path parameter "envId" -------------
+	var envId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "envId", ctx.Param("envId"), &envId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter envId: %s", err))
+	}
+
+	ctx.Set(string(UserIdHeaderScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListDeploymentPipelines(ctx, orgId, projectId, envId)
+	return err
+}
+
+// GetEnvironmentRunnerHandoff converts echo context to params.
+func (w *ServerInterfaceWrapper) GetEnvironmentRunnerHandoff(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", ctx.Param("orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter orgId: %s", err))
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", ctx.Param("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter projectId: %s", err))
+	}
+
+	// ------------- Path parameter "envId" -------------
+	var envId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "envId", ctx.Param("envId"), &envId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter envId: %s", err))
+	}
+
+	ctx.Set(string(UserIdHeaderScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetEnvironmentRunnerHandoff(ctx, orgId, projectId, envId)
+	return err
+}
+
+// HandOverEnvironmentRunner converts echo context to params.
+func (w *ServerInterfaceWrapper) HandOverEnvironmentRunner(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "orgId" -------------
+	var orgId OrgIdPathParam
+
+	err = runtime.BindStyledParameterWithOptions("simple", "orgId", ctx.Param("orgId"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter orgId: %s", err))
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", ctx.Param("projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter projectId: %s", err))
+	}
+
+	// ------------- Path parameter "envId" -------------
+	var envId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "envId", ctx.Param("envId"), &envId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter envId: %s", err))
+	}
+
+	ctx.Set(string(UserIdHeaderScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.HandOverEnvironmentRunner(ctx, orgId, projectId, envId)
+	return err
+}
+
 // This is a simple interface which specifies echo.Route addition functions which
 // are present on both echo.Echo and echo.Group, since we want to allow using
 // either of them for path registration
@@ -2990,6 +4223,14 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 		Handler: si,
 	}
 
+	router.GET(options.BaseURL+"/orgs/:orgId/deployments/:deploymentId/pipeline", wrapper.GetDeploymentPipeline, options.OperationMiddlewares["getDeploymentPipeline"]...)
+	router.POST(options.BaseURL+"/orgs/:orgId/deployments/:deploymentId/pipeline/controls", wrapper.CreateDeploymentPipelineControl, options.OperationMiddlewares["createDeploymentPipelineControl"]...)
+	router.GET(options.BaseURL+"/orgs/:orgId/deployments/:deploymentId/pipeline/controls/:controlId", wrapper.GetDeploymentPipelineControl, options.OperationMiddlewares["getDeploymentPipelineControl"]...)
+	router.GET(options.BaseURL+"/orgs/:orgId/projects/:projectId/envs/:envId/deployment-pipelines", wrapper.ListDeploymentPipelines, options.OperationMiddlewares["listDeploymentPipelines"]...)
+	router.GET(options.BaseURL+"/orgs/:orgId/projects/:projectId/envs/:envId/hand-over-runner", wrapper.GetEnvironmentRunnerHandoff, options.OperationMiddlewares["getEnvironmentRunnerHandoff"]...)
+	router.POST(options.BaseURL+"/orgs/:orgId/projects/:projectId/envs/:envId/hand-over-runner", wrapper.HandOverEnvironmentRunner, options.OperationMiddlewares["handOverEnvironmentRunner"]...)
+	router.POST(options.BaseURL+"/orgs/:orgId/deployments/:deploymentId/pipeline/actions/apply-plan", wrapper.ApplyDeploymentPipelinePlan, options.OperationMiddlewares["applyDeploymentPipelinePlan"]...)
+	router.POST(options.BaseURL+"/orgs/:orgId/deployments/:deploymentId/pipeline/actions/replan", wrapper.ReplanDeploymentPipelinePlan, options.OperationMiddlewares["replanDeploymentPipelinePlan"]...)
 	router.GET(options.BaseURL+"/orgs/:orgId/deployments", wrapper.ListDeployments, options.OperationMiddlewares["listDeployments"]...)
 	router.POST(options.BaseURL+"/orgs/:orgId/deployments", wrapper.CreateDeployment, options.OperationMiddlewares["createDeployment"]...)
 	router.POST(options.BaseURL+"/orgs/:orgId/module-test-deployments", wrapper.CreateModuleTestDeployment, options.OperationMiddlewares["createModuleTestDeployment"]...)
@@ -4004,6 +5245,472 @@ func (response GetDeploymentEncryptedOutputs404JSONResponse) VisitGetDeploymentE
 	return err
 }
 
+type GetDeploymentPipelineRequestObject struct {
+	OrgId        OrgIdPathParam        `json:"orgId"`
+	DeploymentId DeploymentIdPathParam `json:"deploymentId"`
+}
+
+type GetDeploymentPipelineResponseObject interface {
+	VisitGetDeploymentPipelineResponse(w http.ResponseWriter) error
+}
+
+type GetDeploymentPipeline200JSONResponse DeploymentPipelineExecution
+
+func (response GetDeploymentPipeline200JSONResponse) VisitGetDeploymentPipelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeploymentPipeline401JSONResponse struct{ N401UnauthorizedJSONResponse }
+
+func (response GetDeploymentPipeline401JSONResponse) VisitGetDeploymentPipelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeploymentPipeline403JSONResponse struct{ N403ForbiddenJSONResponse }
+
+func (response GetDeploymentPipeline403JSONResponse) VisitGetDeploymentPipelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeploymentPipeline404JSONResponse struct{ N404NotFoundJSONResponse }
+
+func (response GetDeploymentPipeline404JSONResponse) VisitGetDeploymentPipelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyDeploymentPipelinePlanRequestObject struct {
+	OrgId        OrgIdPathParam        `json:"orgId"`
+	DeploymentId DeploymentIdPathParam `json:"deploymentId"`
+	Params       ApplyDeploymentPipelinePlanParams
+	Body         *ApplyDeploymentPipelinePlanJSONRequestBody
+}
+
+type ApplyDeploymentPipelinePlanResponseObject interface {
+	VisitApplyDeploymentPipelinePlanResponse(w http.ResponseWriter) error
+}
+
+type ApplyDeploymentPipelinePlan201JSONResponse DeploymentPipelineActionResponse
+
+func (response ApplyDeploymentPipelinePlan201JSONResponse) VisitApplyDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyDeploymentPipelinePlan400JSONResponse struct{ N400BadRequestJSONResponse }
+
+func (response ApplyDeploymentPipelinePlan400JSONResponse) VisitApplyDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyDeploymentPipelinePlan401JSONResponse struct{ N401UnauthorizedJSONResponse }
+
+func (response ApplyDeploymentPipelinePlan401JSONResponse) VisitApplyDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyDeploymentPipelinePlan403JSONResponse struct{ N403ForbiddenJSONResponse }
+
+func (response ApplyDeploymentPipelinePlan403JSONResponse) VisitApplyDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyDeploymentPipelinePlan409JSONResponse struct{ N409ConflictJSONResponse }
+
+func (response ApplyDeploymentPipelinePlan409JSONResponse) VisitApplyDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyDeploymentPipelinePlan413JSONResponse Error
+
+func (response ApplyDeploymentPipelinePlan413JSONResponse) VisitApplyDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApplyDeploymentPipelinePlan503JSONResponse struct{ N503UnavailableJSONResponse }
+
+func (response ApplyDeploymentPipelinePlan503JSONResponse) VisitApplyDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplanDeploymentPipelinePlanRequestObject struct {
+	OrgId        OrgIdPathParam        `json:"orgId"`
+	DeploymentId DeploymentIdPathParam `json:"deploymentId"`
+	Params       ReplanDeploymentPipelinePlanParams
+	Body         *ReplanDeploymentPipelinePlanJSONRequestBody
+}
+
+type ReplanDeploymentPipelinePlanResponseObject interface {
+	VisitReplanDeploymentPipelinePlanResponse(w http.ResponseWriter) error
+}
+
+type ReplanDeploymentPipelinePlan201JSONResponse DeploymentPipelineActionResponse
+
+func (response ReplanDeploymentPipelinePlan201JSONResponse) VisitReplanDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplanDeploymentPipelinePlan400JSONResponse struct{ N400BadRequestJSONResponse }
+
+func (response ReplanDeploymentPipelinePlan400JSONResponse) VisitReplanDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplanDeploymentPipelinePlan401JSONResponse struct{ N401UnauthorizedJSONResponse }
+
+func (response ReplanDeploymentPipelinePlan401JSONResponse) VisitReplanDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplanDeploymentPipelinePlan403JSONResponse struct{ N403ForbiddenJSONResponse }
+
+func (response ReplanDeploymentPipelinePlan403JSONResponse) VisitReplanDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplanDeploymentPipelinePlan409JSONResponse struct{ N409ConflictJSONResponse }
+
+func (response ReplanDeploymentPipelinePlan409JSONResponse) VisitReplanDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplanDeploymentPipelinePlan413JSONResponse Error
+
+func (response ReplanDeploymentPipelinePlan413JSONResponse) VisitReplanDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplanDeploymentPipelinePlan503JSONResponse struct{ N503UnavailableJSONResponse }
+
+func (response ReplanDeploymentPipelinePlan503JSONResponse) VisitReplanDeploymentPipelinePlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentPipelineControlRequestObject struct {
+	OrgId        OrgIdPathParam        `json:"orgId"`
+	DeploymentId DeploymentIdPathParam `json:"deploymentId"`
+	Params       CreateDeploymentPipelineControlParams
+	Body         *CreateDeploymentPipelineControlJSONRequestBody
+}
+
+type CreateDeploymentPipelineControlResponseObject interface {
+	VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error
+}
+
+type CreateDeploymentPipelineControl202JSONResponse DeploymentPipelineControlReceipt
+
+func (response CreateDeploymentPipelineControl202JSONResponse) VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentPipelineControl400JSONResponse struct{ N400BadRequestJSONResponse }
+
+func (response CreateDeploymentPipelineControl400JSONResponse) VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentPipelineControl401JSONResponse struct{ N401UnauthorizedJSONResponse }
+
+func (response CreateDeploymentPipelineControl401JSONResponse) VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentPipelineControl403JSONResponse struct{ N403ForbiddenJSONResponse }
+
+func (response CreateDeploymentPipelineControl403JSONResponse) VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentPipelineControl404JSONResponse struct{ N404NotFoundJSONResponse }
+
+func (response CreateDeploymentPipelineControl404JSONResponse) VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentPipelineControl409JSONResponse struct{ N409ConflictJSONResponse }
+
+func (response CreateDeploymentPipelineControl409JSONResponse) VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDeploymentPipelineControl413Response struct {
+}
+
+func (response CreateDeploymentPipelineControl413Response) VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+	w.WriteHeader(413)
+	return nil
+}
+
+type CreateDeploymentPipelineControl503JSONResponse struct{ N503UnavailableJSONResponse }
+
+func (response CreateDeploymentPipelineControl503JSONResponse) VisitCreateDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeploymentPipelineControlRequestObject struct {
+	OrgId        OrgIdPathParam        `json:"orgId"`
+	DeploymentId DeploymentIdPathParam `json:"deploymentId"`
+	ControlId    openapi_types.UUID    `json:"controlId"`
+}
+
+type GetDeploymentPipelineControlResponseObject interface {
+	VisitGetDeploymentPipelineControlResponse(w http.ResponseWriter) error
+}
+
+type GetDeploymentPipelineControl200JSONResponse DeploymentPipelineControlReceipt
+
+func (response GetDeploymentPipelineControl200JSONResponse) VisitGetDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeploymentPipelineControl401JSONResponse struct{ N401UnauthorizedJSONResponse }
+
+func (response GetDeploymentPipelineControl401JSONResponse) VisitGetDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeploymentPipelineControl403JSONResponse struct{ N403ForbiddenJSONResponse }
+
+func (response GetDeploymentPipelineControl403JSONResponse) VisitGetDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeploymentPipelineControl404JSONResponse struct{ N404NotFoundJSONResponse }
+
+func (response GetDeploymentPipelineControl404JSONResponse) VisitGetDeploymentPipelineControlResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDeploymentResourceNodesRequestObject struct {
 	OrgId        OrgIdPathParam        `json:"orgId"`
 	DeploymentId DeploymentIdPathParam `json:"deploymentId"`
@@ -4489,6 +6196,275 @@ func (response CreateModuleTestDeployment409JSONResponse) VisitCreateModuleTestD
 	return err
 }
 
+type ListDeploymentPipelinesRequestObject struct {
+	OrgId     OrgIdPathParam `json:"orgId"`
+	ProjectId string         `json:"projectId"`
+	EnvId     string         `json:"envId"`
+}
+
+type ListDeploymentPipelinesResponseObject interface {
+	VisitListDeploymentPipelinesResponse(w http.ResponseWriter) error
+}
+
+type ListDeploymentPipelines200JSONResponse DeploymentPipelineCatalogue
+
+func (response ListDeploymentPipelines200JSONResponse) VisitListDeploymentPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDeploymentPipelines401JSONResponse struct{ N401UnauthorizedJSONResponse }
+
+func (response ListDeploymentPipelines401JSONResponse) VisitListDeploymentPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDeploymentPipelines403JSONResponse struct{ N403ForbiddenJSONResponse }
+
+func (response ListDeploymentPipelines403JSONResponse) VisitListDeploymentPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDeploymentPipelines404JSONResponse struct{ N404NotFoundJSONResponse }
+
+func (response ListDeploymentPipelines404JSONResponse) VisitListDeploymentPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDeploymentPipelines409JSONResponse struct{ N409ConflictJSONResponse }
+
+func (response ListDeploymentPipelines409JSONResponse) VisitListDeploymentPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEnvironmentRunnerHandoffRequestObject struct {
+	OrgId     OrgIdPathParam `json:"orgId"`
+	ProjectId string         `json:"projectId"`
+	EnvId     string         `json:"envId"`
+}
+
+type GetEnvironmentRunnerHandoffResponseObject interface {
+	VisitGetEnvironmentRunnerHandoffResponse(w http.ResponseWriter) error
+}
+
+type GetEnvironmentRunnerHandoff200JSONResponse EnvironmentHandoff
+
+func (response GetEnvironmentRunnerHandoff200JSONResponse) VisitGetEnvironmentRunnerHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEnvironmentRunnerHandoff401JSONResponse struct{ N401UnauthorizedJSONResponse }
+
+func (response GetEnvironmentRunnerHandoff401JSONResponse) VisitGetEnvironmentRunnerHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEnvironmentRunnerHandoff403JSONResponse struct{ N403ForbiddenJSONResponse }
+
+func (response GetEnvironmentRunnerHandoff403JSONResponse) VisitGetEnvironmentRunnerHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEnvironmentRunnerHandoff404JSONResponse struct{ N404NotFoundJSONResponse }
+
+func (response GetEnvironmentRunnerHandoff404JSONResponse) VisitGetEnvironmentRunnerHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverEnvironmentRunnerRequestObject struct {
+	OrgId     OrgIdPathParam `json:"orgId"`
+	ProjectId string         `json:"projectId"`
+	EnvId     string         `json:"envId"`
+	Body      *HandOverEnvironmentRunnerJSONRequestBody
+}
+
+type HandOverEnvironmentRunnerResponseObject interface {
+	VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error
+}
+
+type HandOverEnvironmentRunner200JSONResponse EnvironmentHandoff
+
+func (response HandOverEnvironmentRunner200JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverEnvironmentRunner201JSONResponse EnvironmentHandoff
+
+func (response HandOverEnvironmentRunner201JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverEnvironmentRunner400JSONResponse struct{ N400BadRequestJSONResponse }
+
+func (response HandOverEnvironmentRunner400JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverEnvironmentRunner401JSONResponse struct{ N401UnauthorizedJSONResponse }
+
+func (response HandOverEnvironmentRunner401JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverEnvironmentRunner403JSONResponse struct{ N403ForbiddenJSONResponse }
+
+func (response HandOverEnvironmentRunner403JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverEnvironmentRunner404JSONResponse struct{ N404NotFoundJSONResponse }
+
+func (response HandOverEnvironmentRunner404JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverEnvironmentRunner409JSONResponse EnvironmentHandoffRefusal
+
+func (response HandOverEnvironmentRunner409JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandOverEnvironmentRunner503JSONResponse Error
+
+func (response HandOverEnvironmentRunner503JSONResponse) VisitHandOverEnvironmentRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetJwks Show JSON Web Keys Set (JWKS).
@@ -4548,6 +6524,21 @@ type StrictServerInterface interface {
 	// GetDeploymentEncryptedOutputs Get the encrypted outputs produced by the deployment.
 	// (GET /orgs/{orgId}/deployments/{deploymentId}/encrypted-outputs)
 	GetDeploymentEncryptedOutputs(ctx context.Context, request GetDeploymentEncryptedOutputsRequestObject) (GetDeploymentEncryptedOutputsResponseObject, error)
+	// GetDeploymentPipeline Read the retained pipeline execution and manual Plan eligibility.
+	// (GET /orgs/{orgId}/deployments/{deploymentId}/pipeline)
+	GetDeploymentPipeline(ctx context.Context, request GetDeploymentPipelineRequestObject) (GetDeploymentPipelineResponseObject, error)
+	// ApplyDeploymentPipelinePlan Apply this exact saved Plan once through ordinary Deployment admission.
+	// (POST /orgs/{orgId}/deployments/{deploymentId}/pipeline/actions/apply-plan)
+	ApplyDeploymentPipelinePlan(ctx context.Context, request ApplyDeploymentPipelinePlanRequestObject) (ApplyDeploymentPipelinePlanResponseObject, error)
+	// ReplanDeploymentPipelinePlan Create a new manual Plan without changing or applying this saved Plan.
+	// (POST /orgs/{orgId}/deployments/{deploymentId}/pipeline/actions/replan)
+	ReplanDeploymentPipelinePlan(ctx context.Context, request ReplanDeploymentPipelinePlanRequestObject) (ReplanDeploymentPipelinePlanResponseObject, error)
+	// CreateDeploymentPipelineControl Queue an immutable signed control for the accepted Native execution.
+	// (POST /orgs/{orgId}/deployments/{deploymentId}/pipeline/controls)
+	CreateDeploymentPipelineControl(ctx context.Context, request CreateDeploymentPipelineControlRequestObject) (CreateDeploymentPipelineControlResponseObject, error)
+	// GetDeploymentPipelineControl Read retained control delivery or the immutable applied/refused result.
+	// (GET /orgs/{orgId}/deployments/{deploymentId}/pipeline/controls/{controlId})
+	GetDeploymentPipelineControl(ctx context.Context, request GetDeploymentPipelineControlRequestObject) (GetDeploymentPipelineControlResponseObject, error)
 	// ListDeploymentResourceNodes List resource nodes for a deployment
 	// (GET /orgs/{orgId}/deployments/{deploymentId}/resources)
 	ListDeploymentResourceNodes(ctx context.Context, request ListDeploymentResourceNodesRequestObject) (ListDeploymentResourceNodesResponseObject, error)
@@ -4578,6 +6569,15 @@ type StrictServerInterface interface {
 	// CreateModuleTestDeployment Create a new deployment in the target project and environment.
 	// (POST /orgs/{orgId}/module-test-deployments)
 	CreateModuleTestDeployment(ctx context.Context, request CreateModuleTestDeploymentRequestObject) (CreateModuleTestDeploymentResponseObject, error)
+	// ListDeploymentPipelines List project pipelines qualified for the Environment's selected Runner.
+	// (GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/deployment-pipelines)
+	ListDeploymentPipelines(ctx context.Context, request ListDeploymentPipelinesRequestObject) (ListDeploymentPipelinesResponseObject, error)
+	// GetEnvironmentRunnerHandoff Read the Environment's hand-over to a Native Runner.
+	// (GET /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner)
+	GetEnvironmentRunnerHandoff(ctx context.Context, request GetEnvironmentRunnerHandoffRequestObject) (GetEnvironmentRunnerHandoffResponseObject, error)
+	// HandOverEnvironmentRunner Hand an Environment over to one Native Runner on its unchanged state configuration.
+	// (POST /orgs/{orgId}/projects/{projectId}/envs/{envId}/hand-over-runner)
+	HandOverEnvironmentRunner(ctx context.Context, request HandOverEnvironmentRunnerRequestObject) (HandOverEnvironmentRunnerResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx echo.Context, request any) (any, error)
@@ -5151,6 +7151,188 @@ func (sh *strictHandler) GetDeploymentEncryptedOutputs(ctx echo.Context, orgId O
 	return nil
 }
 
+// GetDeploymentPipeline operation middleware
+func (sh *strictHandler) GetDeploymentPipeline(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam) error {
+	var request GetDeploymentPipelineRequestObject
+
+	request.OrgId = orgId
+	request.DeploymentId = deploymentId
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDeploymentPipeline(ctx.Request().Context(), request.(GetDeploymentPipelineRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDeploymentPipeline")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetDeploymentPipelineResponseObject); ok {
+		return validResponse.VisitGetDeploymentPipelineResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ApplyDeploymentPipelinePlan operation middleware
+func (sh *strictHandler) ApplyDeploymentPipelinePlan(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam, params ApplyDeploymentPipelinePlanParams) error {
+	var request ApplyDeploymentPipelinePlanRequestObject
+
+	request.OrgId = orgId
+	request.DeploymentId = deploymentId
+	request.Params = params
+
+	var body ApplyDeploymentPipelinePlanJSONRequestBody
+	var err error
+	if binder, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// Bind only the request body, so that path and query parameters
+		// are not also bound into the body struct.
+		err = binder.BindBody(ctx, &body)
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding.
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ApplyDeploymentPipelinePlan(ctx.Request().Context(), request.(ApplyDeploymentPipelinePlanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApplyDeploymentPipelinePlan")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ApplyDeploymentPipelinePlanResponseObject); ok {
+		return validResponse.VisitApplyDeploymentPipelinePlanResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ReplanDeploymentPipelinePlan operation middleware
+func (sh *strictHandler) ReplanDeploymentPipelinePlan(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam, params ReplanDeploymentPipelinePlanParams) error {
+	var request ReplanDeploymentPipelinePlanRequestObject
+
+	request.OrgId = orgId
+	request.DeploymentId = deploymentId
+	request.Params = params
+
+	var body ReplanDeploymentPipelinePlanJSONRequestBody
+	var err error
+	if binder, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// Bind only the request body, so that path and query parameters
+		// are not also bound into the body struct.
+		err = binder.BindBody(ctx, &body)
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding.
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplanDeploymentPipelinePlan(ctx.Request().Context(), request.(ReplanDeploymentPipelinePlanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplanDeploymentPipelinePlan")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ReplanDeploymentPipelinePlanResponseObject); ok {
+		return validResponse.VisitReplanDeploymentPipelinePlanResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// CreateDeploymentPipelineControl operation middleware
+func (sh *strictHandler) CreateDeploymentPipelineControl(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam, params CreateDeploymentPipelineControlParams) error {
+	var request CreateDeploymentPipelineControlRequestObject
+
+	request.OrgId = orgId
+	request.DeploymentId = deploymentId
+	request.Params = params
+
+	var body CreateDeploymentPipelineControlJSONRequestBody
+	var err error
+	if binder, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// Bind only the request body, so that path and query parameters
+		// are not also bound into the body struct.
+		err = binder.BindBody(ctx, &body)
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding.
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateDeploymentPipelineControl(ctx.Request().Context(), request.(CreateDeploymentPipelineControlRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDeploymentPipelineControl")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(CreateDeploymentPipelineControlResponseObject); ok {
+		return validResponse.VisitCreateDeploymentPipelineControlResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetDeploymentPipelineControl operation middleware
+func (sh *strictHandler) GetDeploymentPipelineControl(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam, controlId openapi_types.UUID) error {
+	var request GetDeploymentPipelineControlRequestObject
+
+	request.OrgId = orgId
+	request.DeploymentId = deploymentId
+	request.ControlId = controlId
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDeploymentPipelineControl(ctx.Request().Context(), request.(GetDeploymentPipelineControlRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDeploymentPipelineControl")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetDeploymentPipelineControlResponseObject); ok {
+		return validResponse.VisitGetDeploymentPipelineControlResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // ListDeploymentResourceNodes operation middleware
 func (sh *strictHandler) ListDeploymentResourceNodes(ctx echo.Context, orgId OrgIdPathParam, deploymentId DeploymentIdPathParam) error {
 	var request ListDeploymentResourceNodesRequestObject
@@ -5475,241 +7657,436 @@ func (sh *strictHandler) CreateModuleTestDeployment(ctx echo.Context, orgId OrgI
 	return nil
 }
 
+// ListDeploymentPipelines operation middleware
+func (sh *strictHandler) ListDeploymentPipelines(ctx echo.Context, orgId OrgIdPathParam, projectId string, envId string) error {
+	var request ListDeploymentPipelinesRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+	request.EnvId = envId
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDeploymentPipelines(ctx.Request().Context(), request.(ListDeploymentPipelinesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDeploymentPipelines")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListDeploymentPipelinesResponseObject); ok {
+		return validResponse.VisitListDeploymentPipelinesResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetEnvironmentRunnerHandoff operation middleware
+func (sh *strictHandler) GetEnvironmentRunnerHandoff(ctx echo.Context, orgId OrgIdPathParam, projectId string, envId string) error {
+	var request GetEnvironmentRunnerHandoffRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+	request.EnvId = envId
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEnvironmentRunnerHandoff(ctx.Request().Context(), request.(GetEnvironmentRunnerHandoffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEnvironmentRunnerHandoff")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetEnvironmentRunnerHandoffResponseObject); ok {
+		return validResponse.VisitGetEnvironmentRunnerHandoffResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// HandOverEnvironmentRunner operation middleware
+func (sh *strictHandler) HandOverEnvironmentRunner(ctx echo.Context, orgId OrgIdPathParam, projectId string, envId string) error {
+	var request HandOverEnvironmentRunnerRequestObject
+
+	request.OrgId = orgId
+	request.ProjectId = projectId
+	request.EnvId = envId
+
+	var body HandOverEnvironmentRunnerJSONRequestBody
+	var err error
+	if binder, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// Bind only the request body, so that path and query parameters
+		// are not also bound into the body struct.
+		err = binder.BindBody(ctx, &body)
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding.
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.HandOverEnvironmentRunner(ctx.Request().Context(), request.(HandOverEnvironmentRunnerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "HandOverEnvironmentRunner")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(HandOverEnvironmentRunnerResponseObject); ok {
+		return validResponse.VisitHandOverEnvironmentRunnerResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"7Ladffz4/wUAAP//",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

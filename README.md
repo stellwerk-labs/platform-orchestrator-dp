@@ -9,6 +9,21 @@ The source is maintained by [Stellwerk Labs](https://github.com/stellwerk-labs)
 and the release image is published as
 `ghcr.io/stellwerk-labs/platform-orchestrator-dp`.
 
+## Deployment pipeline availability
+
+Deployment pipelines are available with Data Plane [v5.0.0](docs/releases/v5.0.0.md)
+and the matching platform components. Native agents need a compatible
+execution catalogue and registered capabilities. Activate native execution
+explicitly after upgrading the components.
+
+The built-in Default applies directly. On a native agent that announces
+`state.guard.v1`, `default@2` can hold an unexpectedly empty state for an
+authorized decision. Other native agents use `default@1`. Job Runners keep
+their existing deployment path. A Plan is an explicit action or part of the
+selected pipeline. Publishing
+a pipeline leaves existing policy in place until an authorized operator
+selects the version or updates deployment policy.
+
 ## Development
 
 Use the Go version declared in `go.mod`. Code generation also requires `yq`.
@@ -56,6 +71,28 @@ Runtime configuration is defined in
 is in [`openapi/spec.yaml`](./openapi/spec.yaml); the service also exposes
 `GET /alive` for liveness and `GET /health` for readiness.
 
+### Pipeline signing key
+
+`PIPELINE_SIGNING_KEY_FILE` names the Ed25519 private key that signs every
+pipeline command; native agents verify the signature. The file holds one of:
+
+- a PKCS#8 PEM private key, one `-----BEGIN PRIVATE KEY-----` block and
+  nothing else, as Helm's `genPrivateKey "ed25519"` and `openssl genpkey
+  -algorithm ed25519` write it;
+- the standard base64 of the key's 64 bytes, the 32-byte seed followed by the
+  32-byte public key that belongs to it.
+
+The format is detected from the content; surrounding whitespace is ignored.
+Anything else, including a PEM of another key type, a public key or a base64
+key whose halves do not belong together, stops the Data Plane at start-up.
+Once started, it logs `pipeline_verification_key` at info level: the base64 of
+the raw 32-byte public key, which a native agent's `public_key_file` must hold.
+Derive the same value from the PEM with:
+
+```shell
+openssl pkey -in signing-key.pem -pubout -outform DER | tail -c 32 | base64
+```
+
 Platform Orchestrator remains the product name. Existing service names, Score
 resource names, API fields, and runtime identifiers therefore retain
 `platform-orchestrator` names. They are product or compatibility surfaces, not
@@ -86,6 +123,24 @@ Plane record are new work; existing retries, TTLs and deadlines still apply.
 The GUI counts executing and queued records, not a proof of stopped external
 effects. Maintenance does not stop services or carry out upgrades.
 
+The same resource retires job Runners: `PUT` with `{"job_runners_retired":
+true}` sets it for good, and `false` afterwards answers `409
+job_runner_retirement_irreversible`. A body may change `enabled`,
+`job_runners_retired` or both; every write advances the shared revision.
+`job_runner_deployments` counts the job Runner Deployments that may still run:
+executing, or failed while their Runner job is still reserved, as a watchdog
+failure leaves them, unless a committed hand-over attested that their Runner
+stopped. `GET` lists them in `job_runner_deployment_list`, at most 1000 with a
+`truncated` flag, from the same snapshot as the count; `PUT` and the internal
+read leave the list out. `acknowledge-outcome` clears one that still counts; see
+`docs/environment-hand-over.md`. Schema 58's down migration refuses while job Runners are retired.
+Once retired, every new Deployment on a job Runner is refused with `409
+job_runner_retired`, under the same row lock as maintenance: a queued request
+is rejected with that reason when it is promoted, and an Environment destroy
+ends in `delete_failed`. Deployments created before the switch finish. A Drift
+observation on a job Runner is answered `skipped`/`unsupported` and starts
+nothing.
+
 All Data Plane replicas must be upgraded before relying on the gate. Its
 singleton row is shared by those replicas and survives restarts. Use the matching
 Helm routes and Console. The optional integration-tag
@@ -102,3 +157,28 @@ Use `verify-full` and `PGSSLROOTCERT` for certificate and hostname verification.
 Invalid modes fail during database initialization, before the API starts.
 These are startup settings, so restart the component after changing them.
 See the [database TLS guide](https://docs.stellwerk.dev/platform-orchestrator/docs/configure/database-tls/) for Helm examples and certificate handling.
+
+## Maintenance levels
+
+`GET /platform-settings/deployments` and the internal policy read include
+`maintenance: off | drain | pause`. `enabled` stays true in both maintenance
+levels for older clients. `PUT` accepts a level or legacy `enabled`, alongside
+optional `job_runners_retired`. It rejects both level and alias together. Every
+change retains the existing permission, origin and `If-Match` checks and advances
+the shared revision. Legacy `enabled: true` selects `pause`.
+
+Both maintenance levels refuse new ordinary Deployments, plans, saved-plan
+applies, destroys, observations and queue entries. Previously accepted queue
+items and existing pipeline controls/results still continue. In `drain`, a
+plugin dispatch can create its next Deployment only after Core verifies its
+recorded active operation and exact fence. No principal type, request flag or
+client-supplied dispatch metadata grants that exception. `pause` also refuses
+those plugin continuations. Job Runner retirement takes precedence in all
+levels. Dry runs remain available for post-upgrade smoke checks.
+
+For subsequent coordinated upgrades: select drain, settle open Rollouts and wait
+for Core's maintenance status to say Ready, upgrade, test a dry run, then select
+off. Upgrade DP and Core before Rollouts and Console; old peers see enabled and
+pause safely. The upgrade into this feature still requires settling Rollouts
+before enabling legacy maintenance. Unconfirmed pre-drain Rollout commands may
+require returning to off to reconcile and cancel safely before draining again.
