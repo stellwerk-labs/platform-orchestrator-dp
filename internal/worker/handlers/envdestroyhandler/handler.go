@@ -193,10 +193,11 @@ func (h *EnvDestroyHandler) handleInner(ctx context.Context, logger *zap.Logger,
 
 	logger.Info("launching destroy deployment")
 	// TODO: implement encrypted logs logic also on destroy
-	attempt := h.admissions.NewAttempt(
-		orgId, ref.DerefOr(env.ProjectUuid, uuid.Nil), env.Uuid, userid.InternalSystemUuid, model.DeploymentModeDestroy,
-		dep.Id.String(),
-	)
+	attempt, err := h.destroyAdmission(ctx, tx, orgId, env, dep.Id)
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
 	newDep, messages, _, err := api.CreateDeploymentWithOptions(
 		ctx, logger, userid.InternalSystemUuid, orgId, projectId, envId, env, model.DeploymentModeDestroy, opt.Empty[uuid.UUID](),
 		api.DeploymentManifest{Workloads: map[string]api.DeploymentManifestWorkload{}}, nil, nil, nil, false, nil,
@@ -265,6 +266,28 @@ func (h *EnvDestroyHandler) cancelQueuedDeployments(ctx context.Context, logger 
 		logger.Info("cancelled queued deployments of the deleting environment", zap.Int64("count", count))
 	}
 	return nil
+}
+
+// destroyAdmission is the admission of the Environment's destroy from base.
+// Redeliveries share its identity. A refused attempt is sealed absent, which
+// records that it never created a Deployment and can never be admitted, so the
+// retry takes the next generation of the identity. Only a sealed generation is
+// skipped, and Core admits one unsettled destroy per Environment at a time, so
+// two destroys cannot both be admitted. The first generation keeps the identity
+// earlier versions derived.
+func (h *EnvDestroyHandler) destroyAdmission(ctx context.Context, tx model.Tx, orgId string, env platformorchestratorcp.Environment, base uuid.UUID) (*api.OrdinaryDeploymentAdmissionAttempt, error) {
+	key := base.String()
+	for generation := 1; ; generation++ {
+		attempt := h.admissions.NewAttempt(orgId, ref.DerefOr(env.ProjectUuid, uuid.Nil), env.Uuid, userid.InternalSystemUuid, model.DeploymentModeDestroy, key)
+		if attempt == nil {
+			return nil, nil
+		}
+		sealed, err := model.DeploymentAdmissionSealedAbsent(ctx, tx, orgId, attempt.AdmissionID)
+		if err != nil || !sealed {
+			return attempt, err
+		}
+		key = fmt.Sprintf("%s/%d", base, generation)
+	}
 }
 
 func (h *EnvDestroyHandler) isEnvironmentDestroyed(ctx context.Context, tx model.Tx, logger *zap.Logger, orgId, projectId, envId string) (bool, model.DeploymentSummary, error) {

@@ -16,6 +16,8 @@ IAM_PORT ?= 8083
 NATS_PORT ?= 4222
 NATS_HEALTH_PORT ?= 8222
 VAULT_PORT ?= 8200
+NATIVE_GATEWAY_PORT ?= 8084
+NATIVE_POSTGRES_PORT ?= 5433
 export NATS_PORT NATS_HEALTH_PORT VAULT_PORT
 DEFAULT_K8S_RES := platform-orchestrator-runner
 RUNNER_CONFIGURATION := runner_config.json
@@ -53,7 +55,7 @@ compose.yaml: ../score.yaml Makefile compose-mixins.yaml score.provisioners.yaml
 build: compose.yaml
 	docker compose build --pull
 
-TEST_ENV = RUNNER_TEST_KUBE_CONTEXT="$(CLUSTER_NAME)" PUBLIC_PORT="$(PUBLIC_PORT)" DATABASE_PORT="$(DATABASE_PORT)" CP_PORT="$(CP_PORT)" DP_PORT="$(DP_PORT)" IAM_PORT="$(IAM_PORT)"
+TEST_ENV = RUNNER_TEST_KUBE_CONTEXT="$(CLUSTER_NAME)" PUBLIC_PORT="$(PUBLIC_PORT)" DATABASE_PORT="$(DATABASE_PORT)" CP_PORT="$(CP_PORT)" DP_PORT="$(DP_PORT)" IAM_PORT="$(IAM_PORT)" NATIVE_GATEWAY_PORT="$(NATIVE_GATEWAY_PORT)"
 RUN_TESTS = $(TEST_ENV) bash -c 'set -euo pipefail; source ./local-test-env.sh; exec "$$@"' --
 
 .PHONY: test
@@ -63,7 +65,8 @@ test: compose.yaml
 	timeout 60s sh -c 'until curl --fail --silent --output /dev/null http://127.0.0.1:$(CP_PORT)/health && curl --fail --silent --output /dev/null http://127.0.0.1:$(DP_PORT)/health; do sleep 1; done'
 	docker network connect $(COMPOSE_PROJECT_NAME)_default $(NAME)-control-plane || true
 	$(MAKE) test-model-integration
-	$(MAKE) test-outcome-ack-integration
+	$(MAKE) test-pipeline-api-integration
+	$(MAKE) test-refusal-diagnostics-integration
 	@$(RUN_TESTS) go tool gotestsum --format testname ./ -test.timeout $(TEST_TIMEOUT) -test.parallel=$(TEST_PARALLEL) -test.v $(TESTARGS)
 
 # Run last: this phase enables real admission authorization instead of the
@@ -84,11 +87,31 @@ test-provider-retirement:
 	python3 bootstrap-admission.py --iam-port $(IAM_PORT) --provider-retirement
 	@$(RUN_TESTS) go tool gotestsum --format testname -- -tags=admissionintegration -count=1 ./ -test.timeout $(TEST_TIMEOUT) -test.run '^TestProviderRetirementLifecycle$$' -test.v
 
+# The pipeline path: the Data Plane signs commands and a real `runner rollout`
+# worker with its own synchronously replicated database applies them. The worker
+# is the Runner image's own binary and OpenTofu, run as a process on this Linux host.
+# The hand-over test also runs a job on the runner cluster, so run `make test` first.
+.PHONY: test-native-agent
+test-native-agent:
+	@test -f compose.yaml
+	$(MAKE) test-environment
+	python3 bootstrap-admission.py --iam-port $(IAM_PORT) --native-agent --native-gateway-port $(NATIVE_GATEWAY_PORT) --native-postgres-port $(NATIVE_POSTGRES_PORT)
+	@# The bootstrap recreates the Gateway and the Data Plane, which can swap their addresses. The
+	@# runner cluster's DNS caches names for 30 seconds, so a Job would reach the old address.
+	$(KUBECTL) -n kube-system rollout restart deployment/coredns
+	$(KUBECTL) -n kube-system rollout status deployment/coredns --timeout=60s
+	@set -eu; container=$$(docker create "$(RUNNER_TEST_IMAGE)"); trap 'docker rm "$$container" >/dev/null' EXIT INT TERM; \
+	mkdir -p .score-compose/native-agent/bin; \
+	docker cp -q "$$container:/opt/runner/runner" .score-compose/native-agent/bin/runner; \
+	docker cp -q "$$container:/usr/local/bin/tofu" .score-compose/native-agent/bin/tofu
+	@$(RUN_TESTS) go tool gotestsum --format testname -- -tags=nativeagentintegration -count=1 ./ -test.timeout $(TEST_TIMEOUT) -test.run '^(TestNativeAgentAppliesDefaultPipeline|TestNativeAgentStateGuardHoldsAnEmptyState|TestHandOverJobRunnerEnvironmentToNativeAgent|TestRunnerlessEnvironmentAdoptsItsNativeAgent|TestRetiredJobRunnersRequireHandOver|TestRetiredJobRunnerEnvironmentIsHandedOverBeforeDestroy)$$' -test.v
+
 # Exercise the actual Score-to-process boundary before starting the test suite.
 .PHONY: test-environment
 test-environment:
 	@$(RUN_TESTS) python3 check-test-env.py
 
+# The package budget includes all test roots and their database migration setup.
 .PHONY: test-model-integration
 test-model-integration:
 	@MODEL_TEST_DB_CONNECTION_STRING="$(shell score-compose resources get-outputs 'postgres.default#platform-orchestrator-dp.postgres' -f 'host=localhost port=$(DATABASE_PORT) dbname={{ .name }} user={{ .username }} password={{ .password }} connect_timeout=5 sslmode=disable')" go test -tags=integration ../internal/model -count=1 -timeout=5m
@@ -96,6 +119,31 @@ test-model-integration:
 .PHONY: test-outcome-ack-integration
 test-outcome-ack-integration:
 	@MODEL_TEST_DB_CONNECTION_STRING="$(shell score-compose resources get-outputs 'postgres.default#platform-orchestrator-dp.postgres' -f 'host=localhost port=$(DATABASE_PORT) dbname={{ .name }} user={{ .username }} password={{ .password }} connect_timeout=5 sslmode=disable')" OUTCOME_ACK_TEST_NATS_URL="nats://localhost:$(NATS_PORT)" go test -tags=integration ../internal/api -run '^TestOutcomeAcknowledgement' -count=1 -timeout=60s
+
+# Each policy/recovery case owns an empty, volume-free broker. Never reuse the
+# application stream for retention mutation or force-stop its durable consumer.
+.PHONY: test-refusal-diagnostics-integration
+test-refusal-diagnostics-integration:
+	@set -eu; container=""; trap 'if [ -n "$$container" ]; then docker rm -f "$$container" >/dev/null; fi' EXIT INT TERM; \
+	for case in RecoversAfterTenDatabaseFailures RefusesDestructiveRetention; do \
+		container=$$(docker compose run --rm -d --no-deps --service-ports isolated-nats); \
+		docker exec "$$container" sh -c 'timeout 15 sh -c "until wget --spider -q http://localhost:8222/healthz; do sleep 1; done"'; \
+		address=$$(docker port "$$container" 4222/tcp); \
+		MODEL_TEST_DB_CONNECTION_STRING="$(shell score-compose resources get-outputs 'postgres.default#platform-orchestrator-dp.postgres' -f 'host=localhost port=$(DATABASE_PORT) dbname={{ .name }} user={{ .username }} password={{ .password }} connect_timeout=5 sslmode=disable')" \
+		OUTCOME_ACK_TEST_NATS_URL="nats://$$address" go test -race -tags=integration ../internal/worker -run "^TestRunnerRefusalsConsumer$${case}$$" -count=1 -timeout=60s; \
+		docker rm -f "$$container" >/dev/null; container=""; \
+	done
+
+# The suite uses the application NATS topology bootstrapped by the running Data Plane. The mixed
+# consumer test builds the Data Plane's own durable consumer, which the running server would
+# compete for, so it owns an isolated JetStream server instead.
+.PHONY: test-pipeline-api-integration
+test-pipeline-api-integration:
+	@$(RUN_TESTS) $(MAKE) -C .. test-pipeline-storage TESTARGS="-skip '^TestNativeMixedConsumerRetainsControlsAndPhaseLogs'"
+	@set -eu; container=""; trap 'if [ -n "$$container" ]; then docker rm -f "$$container" >/dev/null; fi' EXIT INT TERM; \
+	container=$$(docker compose run --rm -d --no-deps --service-ports isolated-nats); \
+	docker exec "$$container" sh -c 'timeout 15 sh -c "until wget --spider -q http://localhost:8222/healthz; do sleep 1; done"'; \
+	OUTCOME_ACK_TEST_NATS_URL="nats://$$(docker port "$$container" 4222/tcp)" $(RUN_TESTS) $(MAKE) -C .. test-pipeline-storage TESTARGS="-run '^TestNativeMixedConsumerRetainsControlsAndPhaseLogs'"
 
 .PHONY: clean
 clean:

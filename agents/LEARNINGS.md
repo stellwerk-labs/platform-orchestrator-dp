@@ -135,3 +135,117 @@ in DP and provides a safe, nonmutating identity probe.
 - Existing database fixtures append keyword `search_path=...`; use a keyword PostgreSQL DSN rather than a URL DSN for these fixtures or connection initialization retries until timeout.
 - The strict API authorization middleware requires the authorization marker even for an authenticated absent-resource404. Follow existing scoped Deployment handlers for absent lookups; perform plaintext authorization before Vault/blob access and before mixed-decryption400 validation.
 - Reusing the ordinary deployment options seam covers direct requests, queue promotion, Draft selection and rollback without persisting generated recipients into queued caller intent.
+
+## Native pipeline source export
+
+Keep the released application source and its public SDK contracts aligned; preserve existing compatibility exports.
+
+## 2026-11-25: Pipeline RC documentation
+
+Put availability guidance at feature entry points and keep operational limits explicit.
+Customer guidance must avoid internal experiment history and private environment details.
+For generated documentation, preserve notices in the source templates while retaining
+dynamic schemas, examples and imports.
+
+## 2026-11-25: Named public route publication contract
+
+A legitimate additional route must not break an unrelated publication contract.
+Check positive route ownership and negative Core/internal boundaries, with
+in-memory controls that prove broad, overlapping and misowned routes fail.
+
+
+## 2026-11-25: Forward candidate release metadata
+
+Release-route contracts should verify endpoint ownership and boundaries without rejecting an additional supported route. Candidate source identities and immutable tag identities must remain explicit.
+
+## 2026-11-25: Hosted integration fixtures own their shared state
+
+A test that builds the Data Plane's own durable consumer must not share NATS with the running Data Plane, which competes for the same messages. Run such a test against an isolated JetStream server, keep tests that need the application topology on the shared one, and give tests that require a literal loopback address an explicit `hostaddr` while the harness checker keeps `host=localhost`.
+
+## 2026-11-25: Size package budgets from hosted runs
+
+Hosted runners varied about twofold between two runs of the same integration packages. Derive aggregate package timeouts from hosted measurements with headroom for that variance; locally calibrated budgets left no margin.
+
+## 2026-11-25: The main integration suite holds stable API contracts
+
+Scoped list authorization that returned 404 for a missing filter scope broke two existing contract tests, which surfaced only in the first hosted full-candidate run. Run the complete hosted suite before tagging a candidate that changes authorization.
+
+## 2026-11-25: A seed is not the full candidate gate
+
+A dependency seed run qualifies only its verify path. Run the full candidate integration on the exact source before relying on its tag for customer publication.
+
+## 2026-11-25: A reserved draft occupies the candidate version
+
+The publisher refuses any tag that a draft already reserves. After a failure past the reservation, a job retry needs a separately approved draft recovery; a metadata-only successor needs only fresh ordinary gates.
+
+## 2026-12-01: What the pipeline path needs that a Job does not
+
+A native Deployment is refused until every one of these holds: the Data Plane has `PIPELINE_SIGNING_KEY_FILE` and Core admission, the actor is a real principal, the Environment was created after the Runner rule, and the Runner declares `pipeline.recipe.v1`. The worker refuses a PostgreSQL primary without `synchronous_standby_names`, so its database needs a real standby. Setting that policy as a server argument hangs the image's initialisation; set it from an init script instead.
+
+## 2026-12-01: Services that only the override defines leave their volumes behind
+
+`make clean` runs `docker compose down -v --remove-orphans` with `compose.yaml` alone. It removes an override-only container as an orphan, but not the anonymous volume its image declares. Mount memory on the image's declared volume paths for such a service, or the first clean leaks a volume per container.
+
+## 2026-12-01: A new migration advances the migration history test
+
+`TestMigrationHistoryReconciliation` asserts the exact versions an upgrade from 54, 55 and 56 applies, so each new migration must extend that list. Pin the change in the same commit as the migration.
+
+## 2026-12-01: Unpublished SDK changes in this repository
+
+The root module pins both SDKs by pseudo-version, its own `shared/` included, so a regenerated `shared/genclient` is invisible to `integration-tests` until it is published. Call a new operation there with `pinActorJSON` and decode into `internal/api` types. A local `replace` of the Control Plane SDK must be prepared with `scripts/prepare-sdk-license.py`, or the image's license collection refuses it, and it must stay out of commits.
+
+## 2026-12-01: The Compose router keeps a removed route path
+
+score-compose stores routes in shared state and kept the old path of a renamed route in the router's nginx configuration, so the new path still reached Core. After changing a route path, run `make clean` before generating the stack again. The router also takes the first matching location, so a Data Plane path inside a Core-owned prefix never reaches the Data Plane.
+
+## 2026-12-01: The runner cluster caches Compose addresses
+
+The native bootstrap recreates the Gateway and the Data Plane, and Compose may hand them each other's old addresses. The kind cluster's CoreDNS answers from its 30-second cache, so a Job that started right after the bootstrap fetched its bundle from the Data Plane and got 404. Restart CoreDNS after any step that recreates a service Jobs call.
+
+## 2026-12-02: Prove that a lock test bites
+
+A test that holds a lock must let the holder write what the lock guards, or it still passes when the check moves before the lock. When a mutation removes a lock, a stand-in handler that the test holds open keeps `httptest.Server.Close` waiting: release such holds in `t.Cleanup` so the mutated test fails instead of hanging.
+
+## 2026-12-02: The session scratchpad is shared between agents
+
+Another agent of the same session replaced a generic `mutate.sh` in the scratchpad root between two runs, and a mutation silently ran its script with the wrong arguments. Keep scripts, backups and env files in a subdirectory named after the task, and check the output format of a helper you did not just write.
+
+## 2026-12-02: Settings and platform permissions in the end-to-end stack
+
+The stack's public router publishes no `/platform-settings/*` route; call the Data Plane through `INTERNAL_DP_URL`. IAM grants `platform_settings_*` only to configured holders that exist as users, so a fixed UUID in `score.iam.yaml` alone answers 403. Environment deletion removes its Deployments, so assert who destroyed it by the result on NATS (`po.v1.orgs.<org>.runners.*.events.deployment-result`); the subject's Runner segment is not the Runner ID. Recreating the Data Plane on a running stack needs `bootstrap-admission.py --native-agent` again (it carries the override) and a CoreDNS restart. `t.Context()` is already canceled in `t.Cleanup`; use `context.Background()` there.
+
+## 2026-12-02: Admission receipt reads take the admission lock
+
+`model.GetDeploymentAdmissionReceipt` takes a transaction-scoped advisory lock on the admission. Read it in the caller's long transaction and the attempt's own prepare, which runs in a separate transaction, waits on that lock until the context ends. Read it in a short transaction of its own, as `resolveNativeAdmissionWatermark` does.
+
+## 2026-12-02: Prove a lock test with an uncommitted write
+
+A test that only shows a settings write waiting for an earlier acceptance passes even when the flag is read outside the locking query, because the lock is still taken. The read semantics show only when the acceptance starts while the write is uncommitted: a plain read sees the old value, the locking read waits and sees the new one.
+
+## 2026-12-03: Core reads at most 16 KiB of the internal maintenance read
+
+Core polls `/internal/installation-maintenance` every two seconds through `readMaintenanceJSON`, which refuses a body over 16 KiB. Never add lists to `InstallationMaintenance`, which that read serves. Put operator detail on a separate type that only the public `GET /platform-settings/deployments` answers, as `DeploymentSettings` does.
+
+## 2026-12-03: A schema check needs an item to check
+
+Validating an API answer against its published schema catches renamed fields and wrong enum values only for the items that are present. Assert that the list holds an item before relying on the schema check, and pin enum values that the fixture cannot reach (here `runner_job_reserved`) in a cheaper test with literal values.
+
+## 2026-12-03: A mutation that does not compile is no kill
+
+Replacing a condition with `false` often leaves a variable unused, and the "failing" test run is a build failure. Check the test output for a test failure, or mutate to `cond && false`, which keeps every variable in use.
+
+## 2026-12-03: `init` on the Kubernetes backend creates an empty state
+
+Initializing the Kubernetes backend creates the `tfstate-default-<suffix>` secret with an empty state when none exists. A check that only initializes and reads therefore leaves a secret behind; assert the resources in the state, not the secret's absence.
+
+
+## 2026-12-04: Final RC maintenance, Codex
+
+New worktrees need make generate before API tests because baseline mocks are ignored. Native PostgreSQL16 on a private Unix socket avoids train-stack ports. Use the CI-pinned golangci-lint2.11.4 and GOTOOLCHAIN=go1.26.11 together; an unpinned Go1.27 stdlib crashes the older linter.
+
+Exact CI linter for this repository: golangci-lint 2.11.4. Read each workflow independently; CP and DP use different versions. Do not run golangci-lint processes concurrently, its global lock is shared across worktrees.
+
+
+## 2026-12-04: Native application retry contract
+
+- The same published bootstrap task passes with receipt and fails with either other retry mode even if it is present in the Runner catalogue.

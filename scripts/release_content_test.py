@@ -152,6 +152,21 @@ class ContentTests(unittest.TestCase):
         return subprocess.run(["bash", str(source / "scripts/scan-release-content.sh"), str(directory)],
                               text=True, capture_output=True, timeout=30)
 
+    def test_publication_graph_requires_exact_inspected_children_and_leaf_bytes(self):
+        report = self.export()
+        image = self.root / "image"
+        leaves, children, root = content.publication_graph(image, report)
+        platforms = {value["manifest"] for value in report["payloads"].values()}
+        self.assertEqual({child["digest"] for child in children[:2]}, platforms)
+        self.assertEqual({child["digest"] for child in children[2:]}, set(report["attestations"]))
+        self.assertEqual(root["digest"], report["index"])
+        self.assertEqual(len(leaves), len({leaf["digest"] for leaf in leaves}))
+        with self.assertRaisesRegex(ValueError, "differs from inspected"):
+            content.publication_graph(image, {**report, "attestations": []})
+        (image / "blobs/sha256" / leaves[0]["digest"][7:]).write_bytes(b"corrupt")
+        with self.assertRaisesRegex(ValueError, "digest or size mismatch"):
+            content.publication_graph(image, report)
+
     def test_original_metadata_bytes_and_decoded_references_are_scanned(self):
         for kind in ("wrapper", "index", "manifest", "config", "statement"):
             for value in (b"private-owner-fixture", b"private-owner-fixtur\\u0065"):

@@ -21,6 +21,7 @@ const (
 	PermissionModuleVersionPinDefective       = "module.version.pin-defective"
 	PermissionModuleVersionRollbackRestricted = "module.version.rollback-restricted"
 	PermissionDeploymentOutcomeAcknowledge    = "deployment.outcome.acknowledge"
+	PermissionRunnerWrite                     = "runner_write"
 )
 
 func orgCheck(orgID, permission string) platformorchestratoriam.ResourcePermissionCheck {

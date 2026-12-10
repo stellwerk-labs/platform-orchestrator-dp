@@ -34,7 +34,7 @@ func TestValidateExternalDeploymentAdmissionRequiresDPAudienceAndAction(t *testi
 		EnvUUID:       envUUID,
 		ProjectID:     "project",
 		EnvID:         "env",
-		Create: func(context.Context, model.Tx, uuid.UUID) (*ExternalDeploymentCreation, error) {
+		Create: func(context.Context, model.Tx, uuid.UUID, model.DeploymentAdmissionClass) (*ExternalDeploymentCreation, error) {
 			panic("validation must not execute the deployment creator")
 		},
 	}
