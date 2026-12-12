@@ -95,6 +95,15 @@ jobs:
             --environment-json "$RUNNER_TEMP/candidate-environment.json" \
             --check-image-absent "$GITHUB_REPOSITORY"
 
+      - name: Setup pinned compiler for Cosign
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Build and verify the release Cosign executable
+        run: timeout -k 5s 240s bash scripts/install-release-cosign.sh "$RUNNER_TEMP/server-cosign"
+
       - name: Reserve candidate release without creating a tag or changing latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -125,7 +134,7 @@ jobs:
       - name: Setup pinned artifact Go toolchain
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: false
 
       - name: Install verified artifact tools and bind source epoch
@@ -317,7 +326,7 @@ jobs:
       - name: Setup pinned artifact Go toolchain
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: false
 
       - name: Install verified artifact tools and bind source epoch
@@ -411,6 +420,15 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+      - name: Setup pinned compiler for Cosign
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Build and verify the release Cosign executable
+        run: timeout -k 5s 240s bash scripts/install-release-cosign.sh "$RUNNER_TEMP/server-cosign"
 
       - name: Publish only the inspected OCI layout without changing attestations
         env:
@@ -683,6 +701,17 @@ jobs:
           set -euo pipefail
           python3 scripts/stable-release-preflight.py "$RELEASE_TAG" "$SOURCE_SHA"
 
+      - name: Setup pinned compiler for Cosign
+        if: steps.release.outputs.version != ''
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Build and verify the release Cosign executable
+        if: steps.release.outputs.version != ''
+        run: timeout -k 5s 240s bash scripts/install-release-cosign.sh "$RUNNER_TEMP/server-cosign"
+
       - name: Reserve stable draft with reviewed notes
         if: steps.release.outputs.version != ''
         env:
@@ -718,7 +747,7 @@ jobs:
         if: steps.release.outputs.version != ''
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: false
 
       - name: Install verified artifact tools and bind source epoch

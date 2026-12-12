@@ -1,6 +1,6 @@
 # Quarantine a restored pipeline coordinator
 
-Use [Data Plane `v5.0.0`](../releases/v5.0.0.md) with the matching
+Use [Data Plane `v5.0.1`](../releases/v5.0.1.md) with the matching
 platform components. Native execution requires operator activation.
 
 Set `RESTORE_QUARANTINE=true` before starting any restored data-plane process.

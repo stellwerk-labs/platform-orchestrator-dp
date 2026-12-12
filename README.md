@@ -11,7 +11,7 @@ and the release image is published as
 
 ## Deployment pipeline availability
 
-Deployment pipelines are available with Data Plane [v5.0.0](docs/releases/v5.0.0.md)
+Deployment pipelines are available with Data Plane [v5.0.1](docs/releases/v5.0.1.md)
 and the matching platform components. Native agents need a compatible
 execution catalogue and registered capabilities. Activate native execution
 explicitly after upgrading the components.

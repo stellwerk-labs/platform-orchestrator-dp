@@ -8,6 +8,8 @@ evidence="${2:?staged evidence required}"
 output="${3:?new verification output required}"
 export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
 test -d "$DOCKER_CONFIG"
+cosign_binary="${RUNNER_TEMP:?runner temp directory required}/server-cosign/cosign"
+verify_release_cosign "$cosign_binary"
 python3 "$root/scripts/server-publication.py" verify "$layout" "$evidence"
 bash "$root/scripts/scan-release-content.sh" "$evidence" "${RELEASE_FORBIDDEN_LITERAL:-}"
 test ! -e "$output"
@@ -24,6 +26,7 @@ cosign_release() {
     --tmpfs /tmp:rw,noexec,nosuid,size=32m,mode=1777 --env HOME=/tmp --env DOCKER_CONFIG=/docker \
     --env GITHUB_ACTIONS --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN \
     --mount "type=bind,src=$DOCKER_CONFIG,dst=/docker,readonly" \
+    --mount "type=bind,src=$cosign_binary,dst=/ko-app/cosign,readonly" \
     --mount "type=bind,src=$evidence,dst=/evidence,readonly" \
     --mount "type=bind,src=$output,dst=/verification" "$cosign_image" "$@"
 }
