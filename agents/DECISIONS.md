@@ -279,3 +279,7 @@ The downgrade takes ACCESS EXCLUSIVE on the policy table before checking drain, 
 ## 2026-12-04: Native application retry contract
 
 - Keep the Data Plane admission refusal for historical unsafe or read-only native post-Apply tools.
+
+## 2026-12-22: Plans are filtered in the effective-state view
+
+`last_state_deployment_id` is not nullable and also carries state custody, the queue predecessor and the hand-over anchor, so it keeps pointing at a first plan. The view that every base lookup reads now filters plans instead. That corrects existing Environments without rewriting rows. The cost: on an Environment that ran only plans, saved plans captured after its first plan recorded that plan as their base and are out of date after the upgrade. They are not translated, because a new plan is cheap and a translation would have to stay forever.

@@ -129,6 +129,14 @@ func TestDeletionCancelsQueuedDeploymentsAndDestroyWaitsInsteadOfFailing(t *test
 		require.Empty(t, core.recorded(), "a busy Environment never ends in delete_failed")
 	}
 
+	succeed(create(model.DeploymentModeDeployPlan).Id)
+	tx, err := store.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	nothingToDestroy, _, err := handler.isEnvironmentDestroyed(ctx, tx, zaptest.NewLogger(t), "org", "project", "environment")
+	require.NoError(t, err)
+	require.NoError(t, tx.Rollback())
+	require.True(t, nothingToDestroy, "plans alone leave nothing to destroy")
+
 	first := create(model.DeploymentModeDeploy)
 	succeed(first.Id)
 	running := create(model.DeploymentModeDeploy)

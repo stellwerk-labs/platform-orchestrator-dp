@@ -359,3 +359,7 @@ Final follow-up: fenced maintenance-level downgrades against concurrent policy w
 ## 2026-12-04: Native application retry contract
 
 - Added the exact post-Apply retry table to the existing native qualification tests. Focused tests and CI-pinned golangci-lint 2.11.4 passed. See `DECISIONS.md` and `LEARNINGS.md`.
+
+## 2026-12-22: A plan is never the base of an Environment
+
+The first plan of a new Environment was stored as its state head, so a first Deployment with the nil UUID as `expected_base_deployment_id` failed with `deployment_base_changed`. Migration 60 makes `deployment_effective_state` answer "no base" for plans. Three workarounds for the old answer are gone (saved-plan status, saved-plan Apply, retained-plan Apply). Provider usage still refuses plans as proof for an Environment whose state is expected. The OpenAPI description and `docs/deployment-queue.md` define the current Deployment and the nil UUID. The new API test failed before the change. Verified with the API, model, worker and destroy integration tests under race, the unit tests and the CI-pinned linter. See DECISIONS.md.

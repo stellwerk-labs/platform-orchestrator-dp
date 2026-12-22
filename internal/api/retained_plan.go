@@ -431,13 +431,6 @@ func (s *Server) createRetainedApply(ctx context.Context, tx model.Tx, p *model.
 	if err != nil {
 		return nil, nil, err
 	}
-	// A first-ever plan is the DP's synthetic state head even though its
-	// underlying backend base is empty. Compare that exact sentinel instead
-	// of treating it as an intervening state-changing deployment.
-	expectedHead := p.BaseDeploymentID
-	if expectedHead == uuid.Nil {
-		expectedHead = p.SourceDeploymentID
-	}
 	dep, err := s.Database.CreateDeployment(
 		ctx,
 		tx,
@@ -457,7 +450,7 @@ func (s *Server) createRetainedApply(ctx context.Context, tx model.Tx, p *model.
 			Metrics:                   source.Deployment.Metrics,
 			RunnerLogLevel:            source.Deployment.RunnerLogLevel,
 			ModuleArtifacts:           source.Deployment.ModuleArtifacts,
-			ExpectedBaseDeploymentID:  opt.Of(expectedHead),
+			ExpectedBaseDeploymentID:  opt.Of(p.BaseDeploymentID),
 			IdempotencyKeyDigest:      opt.Of(keyDigest),
 		},
 	)
