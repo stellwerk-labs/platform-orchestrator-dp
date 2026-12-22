@@ -367,3 +367,5 @@ The first plan of a new Environment was stored as its state head, so a first Dep
 ## 2026-12-22: Delete Environments with linked plans
 
 Since 5.0.0 an Environment with an applied, replanned or retained plan stayed in `deleting`: the rows that link a plan to another Deployment have no cascade, so the final delete failed on a foreign key. `DeleteDeploymentsForEnv` now removes the pipeline runs and retained plans of the Environment first. No schema change. Found by deleting test Environments on a real installation. The new model test covers all three links and fails on 5.0.1.
+
+The source vulnerability gate then stopped on GO-2026-7138 in the indirect `go-openapi/swag/yamlutils`. Updated to `0.27.1`, the first fixed version; no other direct dependency moved.
