@@ -42,8 +42,11 @@ func TestDeletingAnEnvironmentRemovesDeploymentsLinkedToPlans(t *testing.T) {
 				return dep.Id
 			}
 			plan, next := create(DeploymentModeDeployPlan), create(DeploymentModeDeploy)
-			_, err = tx.ExecContext(ctx, link, plan, next)
+			result, err := tx.ExecContext(ctx, link, plan, next)
 			require.NoError(t, err)
+			linked, err := result.RowsAffected()
+			require.NoError(t, err)
+			require.EqualValues(t, 1, linked)
 
 			require.NoError(t, store.DeleteDeploymentsForEnv(ctx, tx, "org", "project", envID, false, opt.Of(envUUID)))
 			require.NoError(t, tx.Commit())
