@@ -703,6 +703,14 @@ func (d *databaser) DeleteDeploymentsForEnv(ctx context.Context, tx Tx, orgId, p
 		if _, err := tx.ExecContext(ctx, `DELETE FROM runner_job_reservations r USING deployments d WHERE d.id=r.deployment_id AND d.de_id=$1 AND r.released_at IS NOT NULL`, environmentID); err != nil {
 			return err
 		}
+		// Plans, their applies and replans reference each other's Deployments, so
+		// these rows go before the cascade removes the Deployments.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM retained_plans WHERE environment_id=$1`, environmentID); err != nil {
+			return errors.Wrap(err, "failed to delete retained plans")
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM deployment_pipeline_runs r USING deployments d WHERE d.id=r.deployment_id AND d.de_id=$1`, environmentID); err != nil {
+			return errors.Wrap(err, "failed to delete deployment pipelines")
+		}
 	}
 
 	if !force {
