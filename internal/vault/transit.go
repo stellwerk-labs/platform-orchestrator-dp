@@ -83,7 +83,7 @@ func (vlt *vaultClient) ReadKey(ctx context.Context, keyName string) (*TransitKe
 		if errors.Is(err, api.ErrSecretNotFound) {
 			return nil, ErrSecretNotFound
 		}
-		return nil, errors.Wrapf(err, "failed to read Vault secret `%s`", fullPath)
+		return nil, requestError{errors.Wrapf(err, "failed to read Vault secret `%s`", fullPath)}
 	}
 	if secret == nil {
 		return nil, ErrSecretNotFound
@@ -105,7 +105,7 @@ func (vlt *vaultClient) CreateKey(ctx context.Context, keyName, autoRotatePeriod
 	}
 	_, err := vlt.client.Logical().WriteWithContext(ctx, vlt.GetKeyPath(keyName), data)
 	if err != nil {
-		return errors.Wrapf(err, "failed to create Vault key: `%s`", vlt.GetKeyPath(keyName))
+		return requestError{errors.Wrapf(err, "failed to create Vault key: `%s`", vlt.GetKeyPath(keyName))}
 	}
 	return nil
 }
@@ -118,7 +118,7 @@ func (vlt *vaultClient) CreateEncryptionKey(ctx context.Context, keyName, autoRo
 		data["auto_rotate_period"] = autoRotatePeriod
 	}
 	if _, err := vlt.client.Logical().WriteWithContext(ctx, vlt.GetKeyPath(keyName), data); err != nil {
-		return errors.Wrapf(err, "failed to create Vault encryption key: `%s`", vlt.GetKeyPath(keyName))
+		return requestError{errors.Wrapf(err, "failed to create Vault encryption key: `%s`", vlt.GetKeyPath(keyName))}
 	}
 	return nil
 }
@@ -129,7 +129,7 @@ func (vlt *vaultClient) Encrypt(ctx context.Context, keyName string, plaintext [
 		"plaintext": base64.StdEncoding.EncodeToString(plaintext),
 	})
 	if err != nil {
-		return "", errors.Wrapf(err, "failed to encrypt data with Vault key: `%s`", path)
+		return "", requestError{errors.Wrapf(err, "failed to encrypt data with Vault key: `%s`", path)}
 	}
 	if secret == nil {
 		return "", errors.Errorf("Vault encryption response was empty for key `%s`", keyName)
@@ -145,7 +145,7 @@ func (vlt *vaultClient) Decrypt(ctx context.Context, keyName, ciphertext string)
 	path := filepath.Join(vlt.transitPath, "decrypt", keyName)
 	secret, err := vlt.client.Logical().WriteWithContext(ctx, path, map[string]interface{}{"ciphertext": ciphertext})
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to decrypt data with Vault key: `%s`", path)
+		return nil, requestError{errors.Wrapf(err, "failed to decrypt data with Vault key: `%s`", path)}
 	}
 	if secret == nil {
 		return nil, errors.Errorf("Vault decryption response was empty for key `%s`", keyName)
@@ -171,7 +171,7 @@ func (vlt *vaultClient) SignData(ctx context.Context, key string, input string) 
 	}
 	secret, err := vlt.client.Logical().WriteWithContext(ctx, vlt.GetSignPath(key), data)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to sign data with Vault key: `%s`", vlt.GetSignPath(key))
+		return nil, requestError{errors.Wrapf(err, "failed to sign data with Vault key: `%s`", vlt.GetSignPath(key))}
 	}
 	return secret.Data, nil
 }
@@ -187,7 +187,7 @@ func (vlt *vaultClient) VerifySignature(ctx context.Context, key, input, signatu
 	}
 	secret, err := vlt.client.Logical().WriteWithContext(ctx, vlt.GetVerifyPath(key), data)
 	if err != nil {
-		return false, errors.Wrapf(err, "failed to verify data with Vault key: `%s`", vlt.GetVerifyPath(key))
+		return false, requestError{errors.Wrapf(err, "failed to verify data with Vault key: `%s`", vlt.GetVerifyPath(key))}
 	}
 
 	if valid, ok := secret.Data["valid"].(bool); !ok {

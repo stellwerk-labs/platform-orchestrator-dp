@@ -20,6 +20,7 @@ import (
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/model"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/opt"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/runners"
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/vault"
 
 	"github.com/stellwerk-labs/platform-orchestrator-dp/shared/v3/genevents"
 )
@@ -122,6 +123,9 @@ func (h *RunnerStatusHandler) Handle(ctx context.Context, logger *zap.Logger, de
 	if err != nil {
 		if errors.Is(err, runners.ErrKubernetesAgentNotReachableRetry) {
 			return hmessaging.NewRetryErrorWithDelay(errors.Wrap(err, "kubernetes agent temporarily not reachable"), RetryInterval)
+		}
+		if errors.Is(err, vault.ErrRequestFailed) {
+			return hmessaging.NewRetryErrorWithDelay(errors.Wrap(err, "runner credentials temporarily not available"), RetryInterval)
 		}
 		return h.failDeployment(ctx, logger, deployment, errors.Wrap(err, "failed to check runner status").Error())
 	}

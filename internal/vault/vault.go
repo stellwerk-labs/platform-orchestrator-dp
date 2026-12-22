@@ -15,7 +15,18 @@ const (
 	TransitPrefix = "transit"
 )
 
-var ErrSecretNotFound = errors.New("not found")
+var (
+	ErrSecretNotFound = errors.New("not found")
+
+	// ErrRequestFailed marks every request that Vault refused or did not answer.
+	// It says nothing about whether the requested secret or key exists.
+	ErrRequestFailed = errors.New("vault request failed")
+)
+
+type requestError struct{ error }
+
+func (e requestError) Unwrap() error        { return e.error }
+func (e requestError) Is(target error) bool { return target == ErrRequestFailed }
 
 type VaultClientInterface interface {
 	ReadSecret(ctx context.Context, path string, version int) (map[string]interface{}, error)

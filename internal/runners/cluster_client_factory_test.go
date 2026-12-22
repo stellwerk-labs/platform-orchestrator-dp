@@ -1,17 +1,23 @@
 package runners
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	vaultapi "github.com/hashicorp/vault/api"
 	"github.com/pkg/errors"
 	platformorchestratorcp "github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3/genclient"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"go.uber.org/zap"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/credentials/cloud"
 	cloud_mocks "github.com/stellwerk-labs/platform-orchestrator-dp/internal/credentials/cloud/mocks"
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/credentials/oidc"
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/vault"
 	mock_vault "github.com/stellwerk-labs/platform-orchestrator-dp/internal/vault/mocks"
 )
 
@@ -247,4 +253,37 @@ func TestGetClusterClient_EKSRunner(t *testing.T) {
 		_, err := cf.GetClusterClient(t.Context(), runner, v)
 		require.ErrorContains(t, err, "some error")
 	})
+}
+
+func TestGetClusterClient_ReportsVaultOutage(t *testing.T) {
+	outage := httptest.NewServer(http.NotFoundHandler())
+	outage.Close()
+	vaultAPI, err := vaultapi.NewClient(&vaultapi.Config{Address: outage.URL})
+	require.NoError(t, err)
+	vlt := vault.NewVaultClient(vaultAPI, zap.NewNop())
+	oidcProvider := oidc.NewProvider("https://orchestrator.example.test", vlt, oidc.ProviderOptions{})
+	factory := NewClientFactory(http.DefaultClient, oidcProvider, zap.NewNop())
+
+	kubernetesRunner := platformorchestratorcp.InternalRunner{
+		Id: runnerId, OrgId: orgId,
+		RunnerConfigurationSecret: platformorchestratorcp.ConfigurationSecret{Path: runnerCfgVaultPath, Version: runnerCfgVaultVersion},
+	}
+	eksRunner := platformorchestratorcp.InternalRunner{Id: runnerId, OrgId: orgId}
+	require.NoError(t, eksRunner.RunnerConfiguration.FromK8sEksRunnerConfiguration(platformorchestratorcp.K8sEksRunnerConfiguration{
+		Cluster: platformorchestratorcp.K8sRunnerEksCluster{
+			Name: "my-eks-cluster", Region: "us-west-2",
+			Auth: platformorchestratorcp.AwsTemporaryAuth{RoleArn: "arn:aws:iam::123456789012:role/TestRole"},
+		},
+	}))
+	gkeRunner := platformorchestratorcp.InternalRunner{Id: runnerId, OrgId: orgId}
+	require.NoError(t, gkeRunner.RunnerConfiguration.FromK8sGkeRunnerConfiguration(platformorchestratorcp.K8sGkeRunnerConfiguration{
+		Cluster: platformorchestratorcp.K8sRunnerGkeCluster{Name: "my-gke-cluster", ProjectId: "my-project", Location: "europe-west3"},
+	}))
+
+	for name, runner := range map[string]platformorchestratorcp.InternalRunner{"kubernetes": kubernetesRunner, "eks": eksRunner, "gke": gkeRunner} {
+		t.Run(name, func(t *testing.T) {
+			_, err := factory.GetClusterClient(t.Context(), runner, vlt)
+			require.ErrorIs(t, err, vault.ErrRequestFailed)
+		})
+	}
 }

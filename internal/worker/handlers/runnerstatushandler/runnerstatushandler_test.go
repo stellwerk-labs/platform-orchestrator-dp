@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/opt"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/runners"
 	mockrunners "github.com/stellwerk-labs/platform-orchestrator-dp/internal/runners/mocks"
+	"github.com/stellwerk-labs/platform-orchestrator-dp/internal/vault"
 	"github.com/stellwerk-labs/platform-orchestrator-dp/shared/v3/genevents"
 )
 
@@ -76,17 +78,28 @@ func runningHandler(t *testing.T, deployment *model.DeploymentSummary) (*RunnerS
 }
 
 func TestHandleRetriesWhileRunnerIsActive(t *testing.T) {
-	deployment := &model.DeploymentSummary{
-		Id: uuid.New(), OrgId: testOrgID, RunnerId: testRunnerID,
-		Status: model.DeploymentStatusExecuting, CreatedAt: time.Now(),
+	tests := map[string]struct {
+		status *runners.RunnerStatus
+		err    error
+	}{
+		"runner still running": {status: &runners.RunnerStatus{}},
+		"vault outage":         {err: fmt.Errorf("no access to the runner cluster: %w", vault.ErrRequestFailed)},
 	}
-	handler, runner := runningHandler(t, deployment)
-	runner.EXPECT().CheckStatus(gomock.Any()).Return(&runners.RunnerStatus{}, nil)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			deployment := &model.DeploymentSummary{
+				Id: uuid.New(), OrgId: testOrgID, RunnerId: testRunnerID,
+				Status: model.DeploymentStatusExecuting, CreatedAt: time.Now(),
+			}
+			handler, runner := runningHandler(t, deployment)
+			runner.EXPECT().CheckStatus(gomock.Any()).Return(tt.status, tt.err)
 
-	err := handler.Handle(t.Context(), zaptest.NewLogger(t), statusDelivery(t, deployment.Id))
-	retry, ok := hmessaging.AsRetryError(err)
-	require.True(t, ok)
-	assert.Equal(t, RetryInterval, retry.RetryDelay())
+			err := handler.Handle(t.Context(), zaptest.NewLogger(t), statusDelivery(t, deployment.Id))
+			retry, ok := hmessaging.AsRetryError(err)
+			require.True(t, ok)
+			assert.Equal(t, RetryInterval, retry.RetryDelay())
+		})
+	}
 }
 
 func TestHandleFailsStuckRunner(t *testing.T) {
