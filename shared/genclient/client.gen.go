@@ -1035,10 +1035,10 @@ type DeploymentCreateBody struct {
 	//
 	// The current Deployment is the last deploy, rollback or destroy that may have changed the Environment's state, as
 	// `GET /orgs/{orgId}/last-deployments?state_change_only=true` returns it. Plans never count. A Deployment that provably
-	// failed before it changed anything does not count either.
+	// failed before it changed anything does not count either. After a destroy, the destroy is the current Deployment.
 	//
 	// The nil UUID `00000000-0000-0000-0000-000000000000` states that the Environment has no current Deployment. Send it with
-	// the first Deployment of an Environment to make sure that no other Deployment came first.
+	// the first Deployment of an Environment to make sure that no other Deployment may have changed its state before.
 	ExpectedBaseDeploymentId *openapi_types.UUID `json:"expected_base_deployment_id,omitempty"`
 
 	// HaltOnFailure Whether a queued request must not start when the Deployment it waited for failed. That Deployment is the

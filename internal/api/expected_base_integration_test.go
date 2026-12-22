@@ -34,6 +34,8 @@ func TestNilExpectedBaseMeansNoDeploymentHasChangedTheEnvironment(t *testing.T) 
 		plan := f.mustDeploy(onEmptyBase(map[string]any{"plan_only": true}))
 		f.complete(plan.Id, model.DeploymentStatusSucceeded)
 		require.Empty(t, lastStateChanges(), "a plan changes no state")
+		resources := f.call(http.MethodGet, "/orgs/"+queueOrg+"/active-resources?project_id="+queueProject+"&env_id="+queueEnv, nil, f.actor, "")
+		require.Equal(t, http.StatusOK, resources.Code, resources.Body.String())
 		f.requireError(f.deploy(queueBody(map[string]any{"expected_base_deployment_id": plan.Id})), http.StatusConflict, model.CodeDeploymentBaseChanged)
 	}
 

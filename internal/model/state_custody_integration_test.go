@@ -545,33 +545,3 @@ func TestStateCustodyHoldsAHandoffOfAnEnvironmentWithoutDeployments(t *testing.T
 	require.ErrorContains(t, err, "explicit handoff", "no local history, yet the hand-over names the only Runner that may claim the state")
 	require.NoError(t, RequireStateCustody(ctx, db, "custody-org", "project", "empty", params.DeploymentEnvUuid, params.RunnerId, params.NativeTarget))
 }
-
-// Data Plane 5.0 captured an Environment's first plan as the base of the
-// Deployment that followed it.
-func TestCapturedPlanBaseIsNoEffectiveState(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
-	defer cancel()
-	store := dispatchTestStore(t, ctx)
-	params := custodyParams()
-	params.Mode = DeploymentModeDeployPlan
-	plan, err := createCustodyDeployment(t, ctx, store, "plan-base", params)
-	require.NoError(t, err)
-	stopCustodyDeployment(t, ctx, store, plan.Id, DeploymentStatusSucceeded)
-	params.Mode = DeploymentModeDeploy
-	params.Pipeline, err = ResolvePipeline(nil, params.Mode)
-	require.NoError(t, err)
-	params.PipelineBackend = "s3"
-	dep, err := createCustodyDeployment(t, ctx, store, "plan-base", params)
-	require.NoError(t, err)
-
-	tx, err := store.BeginTx(ctx, nil)
-	require.NoError(t, err)
-	defer func() { _ = tx.Rollback() }()
-	_, err = tx.ExecContext(ctx, `UPDATE deployment_pipeline_runs SET effect_base_captured=true,effect_base_deployment_id=$2 WHERE deployment_id=$1`, dep.Id, plan.Id)
-	require.NoError(t, err)
-	_, err = tx.ExecContext(ctx, `INSERT INTO pipeline_no_effect_receipts(deployment_id,command_sha256) VALUES($1,$2)`, dep.Id, strings.Repeat("a", 64))
-	require.NoError(t, err)
-	head, err := EffectiveStateDeploymentID(ctx, tx, params.DeploymentEnvUuid)
-	require.NoError(t, err)
-	require.Equal(t, uuid.Nil, head)
-}

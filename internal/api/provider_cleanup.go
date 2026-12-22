@@ -20,7 +20,7 @@ const maxProviderHistoryAttempts = 32
 // The boolean proves a successful state boundary, required for deletion but
 // deliberately not required to compile cleanup from a first partial attempt.
 func providerStateHistory(ctx context.Context, db model.Databaser, tx model.Tx, head *model.DeploymentSummary, initial graphs.ProviderSnapshot) ([]graphs.ProviderSnapshot, bool, error) {
-	if head == nil || model.IsPlanDeployment(head.Mode) {
+	if head == nil {
 		return nil, false, nil
 	}
 	if head.Mode == model.DeploymentModeDestroy && head.Status == model.DeploymentStatusSucceeded {
