@@ -128,7 +128,7 @@ func TestReadSecret(t *testing.T) {
 			if expErr, ok := tt.Expected.(error); ok {
 				// On Error
 
-				assert.ErrorContains(err, expErr.Error())
+				require.ErrorContains(t, err, expErr.Error())
 				assert.Equal(expErr.Error() != ErrSecretNotFound.Error(), errors.Is(err, ErrRequestFailed))
 			} else if expRes, ok := tt.Expected.(map[string]interface{}); ok {
 				// On Success
