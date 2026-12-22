@@ -244,21 +244,13 @@ func (s *Server) createPipelineApply(ctx context.Context, tx model.Tx, source *p
 	if err != nil {
 		return nil, nil, err
 	}
-	expected := source.Capture.BaseDeploymentID
-	if expected == uuid.Nil {
-		var err error
-		expected, err = model.EffectiveStateDeploymentID(ctx, tx, source.Deployment.DeploymentEnvUuid)
-		if err != nil {
-			return nil, nil, err
-		}
-	}
 	definition := savedPipelineDefinition(source)
 	original := source.Deployment
 	dep, err := s.Database.CreateDeployment(ctx, tx, original.OrgId, original.ProjectId, original.EnvId, model.CreateDeploymentParams{
 		NativeTarget: original.NativeTarget, CreatedBy: actor, DeploymentEnvUuid: original.DeploymentEnvUuid, Mode: model.DeploymentModeDeploy, Manifest: source.Manifest, Graph: source.Graph, Tofu: source.Tofu,
 		RunnerId: original.RunnerId, EncryptedOutputsRecipient: original.EncryptedOutputsRecipient, Metrics: original.Metrics, RunnerLogLevel: original.RunnerLogLevel,
 		EncryptedLogsRecipient: opt.Of(logMaterial.Recipient),
-		ModuleArtifacts:        original.ModuleArtifacts, ModuleVersionRequestDigest: original.ModuleVersionRequestDigest, ExpectedBaseDeploymentID: opt.Of(expected), IdempotencyKeyDigest: opt.Of(keyDigest),
+		ModuleArtifacts:        original.ModuleArtifacts, ModuleVersionRequestDigest: original.ModuleVersionRequestDigest, ExpectedBaseDeploymentID: opt.Of(source.Capture.BaseDeploymentID), IdempotencyKeyDigest: opt.Of(keyDigest),
 		Pipeline: definition, PipelineBackend: source.Backend})
 	if err != nil {
 		return nil, nil, err

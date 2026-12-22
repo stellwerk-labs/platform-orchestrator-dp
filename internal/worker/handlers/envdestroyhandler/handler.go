@@ -305,7 +305,7 @@ func (h *EnvDestroyHandler) isEnvironmentDestroyed(ctx context.Context, tx model
 		return false, dep, errors.Wrap(err, "failed to list last deployments of deleting env")
 	}
 
-	if len(page) == 0 || page[0].Mode == model.DeploymentModeDeployPlan {
+	if len(page) == 0 {
 		logger.Info("environment has no stateful deployment")
 		return true, dep, nil
 	}

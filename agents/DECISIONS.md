@@ -250,7 +250,7 @@ The Data Plane suite builds the Data Plane from source, already has real Core ad
 
 ## 2026-12-03: State guard in the default pipeline
 
-- The product owner decided that a "state guard" step joins the default pipeline: when it triggers, a human approval is needed; operators who write their own pipeline may leave it out. Design and both reviews: `claude/STATEGUARD-ENTWURF-2026-12-03.md` in the owner's notes.
+- The product owner decided that a "state guard" step joins the default pipeline: when it triggers, a human approval is needed; operators who write their own pipeline may leave it out. Design and both reviews are in the owner's notes.
 - It is version 2 of the built-in `default`, not an edit of version 1: queued and accepted Deployments pin `default` v1 and are re-validated by deep equality. A native agent whose registration announces `state.guard.v1` gets v2; every other Runner, and every Deployment pinned before, keeps v1. One helper, `stateGuardRunner`, answers that for ordinary requests, plugin requests naming the builtin, qualification and the catalogue, which lists one default per Runner.
 - Trigger: the platform recorded resources (the most recent succeeded or late-succeeded deploy, rollback or destroy other than this one left resource nodes) and the agent finds the state empty. No "first apply after a hand-over" term: the general condition also covers an edited state configuration or a moved kubeconfig, and the agent has no hand-over fact. Failed attempts do not count: failure results carry no change counts, so counting them would hold every retry after a failed first Deployment.
 - The step is built into the agent. It travels as the signed `state_guard` field with the fact, never in `steps`, and skips the installed-tool inventory check. It holds only a direct apply or destroy (`StateGuardHolds`); a Plan and a saved-Plan apply carry it without a fact. (The first version dropped it from the builtin Plan form instead; a recipe's steps are pinned by its digest, so one strategy rule replaced that.)
@@ -279,3 +279,7 @@ The downgrade takes ACCESS EXCLUSIVE on the policy table before checking drain, 
 ## 2026-12-04: Native application retry contract
 
 - Keep the Data Plane admission refusal for historical unsafe or read-only native post-Apply tools.
+
+## 2026-12-22: Plans are filtered in the effective-state view
+
+`last_state_deployment_id` is not nullable and also carries state custody, the queue predecessor and the hand-over anchor, so it keeps pointing at a first plan. The view that every base lookup reads now filters plans instead. That corrects existing Environments without rewriting rows. The cost: on an Environment that ran only plans, saved plans captured after its first plan recorded that plan as their base and are out of date after the upgrade. They are not translated, because a new plan is cheap and a translation would have to stay forever.

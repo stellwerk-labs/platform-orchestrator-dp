@@ -200,7 +200,7 @@ func InsertDeploymentPipeline(ctx context.Context, tx Tx, dep *DeploymentSummary
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO deployment_pipeline_runs(deployment_id,definition,progress,backend,effect_base_deployment_id,effect_base_captured)
- VALUES($1,$2,$3,$4,(SELECT id FROM deployments WHERE id=$5 AND mode NOT IN ('plan_only','rollback_plan','observation')),true)`, dep.Id, pinned, progress, backend, base)
+ VALUES($1,$2,$3,$4,$5,true)`, dep.Id, pinned, progress, backend, uuid.NullUUID{UUID: base, Valid: base != uuid.Nil})
 	return err
 }
 

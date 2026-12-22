@@ -33,6 +33,14 @@ Deployment (merge flows, a diff confirmed at a prompt) send
 `deployment_base_changed` when the Environment's current Deployment differs.
 The check applies to direct requests and promoted items alike, not to dry runs.
 
+The current Deployment is the last deploy, rollback or destroy that may have
+changed state. Plans never count, and neither does a Deployment whose Runner
+proved that it failed before it changed anything. After a destroy, the destroy
+is the current Deployment. The nil UUID
+(`00000000-0000-0000-0000-000000000000`) states that there is no current
+Deployment, so a client can make sure that no other Deployment may have changed
+the Environment before its first one.
+
 ## States
 
 ```text

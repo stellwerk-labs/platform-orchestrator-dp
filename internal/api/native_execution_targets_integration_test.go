@@ -122,7 +122,7 @@ func TestNativeTargetSavedPlanCaptureAndApplyChildUseSamePersistedTarget(t *test
 		},
 	)
 	require.NoError(t, err)
-	capture := pipelinePlanCapture{NativeTarget: target, BaseDeploymentID: dep.Id, Request: deploymentRequest{NativeTarget: target}}
+	capture := pipelinePlanCapture{NativeTarget: target, Request: deploymentRequest{NativeTarget: target}}
 	raw, err := json.Marshal(capture)
 	require.NoError(t, err)
 	_, err = tx.ExecContext(ctx, `INSERT INTO deployment_pipeline_runs(deployment_id,backend,definition,progress,plan_capture) VALUES($1,'native','{}','{}',$2)`, dep.Id, raw)

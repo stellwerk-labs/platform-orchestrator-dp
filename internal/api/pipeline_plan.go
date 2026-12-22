@@ -114,11 +114,7 @@ func completePipelinePlanStatus(status *pipelinePlanStatus, dep *model.Deploymen
 		status.Reason = "This Plan has no successful saved artifact. Create a new plan."
 		return status
 	}
-	expected := *status.BaseDeploymentID
-	if expected == uuid.Nil && head == dep.Id {
-		expected = dep.Id
-	}
-	if head != expected {
+	if head != *status.BaseDeploymentID {
 		status.State = pipelinePlanSuperseded
 		status.Reason = "A newer deployment changed this plan's environment base."
 		if busy {

@@ -1032,6 +1032,13 @@ type DeploymentCreateBody struct {
 	// ExpectedBaseDeploymentId The Deployment the request's manifest was derived from. The request fails with the error code `deployment_base_changed`
 	// when the Environment's current Deployment differs at the moment the Deployment is created, also when a queued request
 	// is promoted. Dry runs do not check it.
+	//
+	// The current Deployment is the last deploy, rollback or destroy that may have changed the Environment's state, as
+	// `GET /orgs/{orgId}/last-deployments?state_change_only=true` returns it. Plans never count. A Deployment that provably
+	// failed before it changed anything does not count either. After a destroy, the destroy is the current Deployment.
+	//
+	// The nil UUID `00000000-0000-0000-0000-000000000000` states that the Environment has no current Deployment. Send it with
+	// the first Deployment of an Environment to make sure that no other Deployment may have changed its state before.
 	ExpectedBaseDeploymentId *openapi_types.UUID `json:"expected_base_deployment_id,omitempty"`
 
 	// HaltOnFailure Whether a queued request must not start when the Deployment it waited for failed. That Deployment is the
@@ -2683,7 +2690,8 @@ type ListLastDeploymentsParams struct {
 	// Page The page token to request from
 	Page *PageTokenQueryParam `form:"page,omitempty" json:"page,omitempty"`
 
-	// StateChangeOnly Whether to return the last state change (apply or destroy) deployment for the target environment.
+	// StateChangeOnly Whether to return the last state change (apply or destroy) deployment for the target environment. Environments that
+	// only ran plans have none and are left out.
 	StateChangeOnly *bool `form:"state_change_only,omitempty" json:"state_change_only,omitempty"`
 }
 

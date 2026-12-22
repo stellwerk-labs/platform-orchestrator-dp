@@ -42,7 +42,7 @@ func (s *Server) ListActiveResourceNodes(ctx context.Context, request ListActive
 			}
 		}()
 
-		dep, _, _, _, err := s.Database.GetLastDeployment(ctx, tx, request.OrgId, *request.Params.ProjectId, *request.Params.EnvId, model.GetLastDeploymentParams{StateChangeOnly: true})
+		dep, _, _, _, err := s.Database.GetLastDeployment(ctx, tx, request.OrgId, *request.Params.ProjectId, *request.Params.EnvId, model.GetLastDeploymentParams{})
 		if err != nil {
 			if me, ok := model.IsErrNotFound(err); ok {
 				middleware.SetAuthCheckedCtx(ctx)
