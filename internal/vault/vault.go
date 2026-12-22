@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	vaultapi "github.com/hashicorp/vault/api"
+	pkgerrors "github.com/pkg/errors"
 	"go.uber.org/zap"
 )
 
@@ -22,6 +23,10 @@ type requestError struct{ error }
 
 func (e requestError) Unwrap() error        { return e.error }
 func (e requestError) Is(target error) bool { return target == ErrRequestFailed }
+
+func requestFailed(err error, format string, args ...any) error {
+	return pkgerrors.Wrapf(requestError{err}, format, args...)
+}
 
 type VaultClientInterface interface {
 	ReadSecret(ctx context.Context, path string, version int) (map[string]interface{}, error)

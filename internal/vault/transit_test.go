@@ -297,7 +297,8 @@ func TestSignData(t *testing.T) {
 
 			if expErr, ok := tt.Expected.(error); ok {
 				// On Error
-				assert.ErrorContains(t, err, expErr.Error())
+				require.ErrorContains(t, err, expErr.Error())
+				require.ErrorIs(t, err, ErrRequestFailed)
 			} else if expRes, ok := tt.Expected.(map[string]interface{}); ok {
 				// On Success
 				require.NoError(t, err)

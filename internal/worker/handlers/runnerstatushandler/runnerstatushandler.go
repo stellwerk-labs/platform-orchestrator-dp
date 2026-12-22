@@ -125,6 +125,7 @@ func (h *RunnerStatusHandler) Handle(ctx context.Context, logger *zap.Logger, de
 			return hmessaging.NewRetryErrorWithDelay(errors.Wrap(err, "kubernetes agent temporarily not reachable"), RetryInterval)
 		}
 		if errors.Is(err, vault.ErrRequestFailed) {
+			logger.Warn("cannot read runner credentials, checking again", zap.Error(err))
 			return hmessaging.NewRetryErrorWithDelay(errors.Wrap(err, "runner credentials temporarily not available"), RetryInterval)
 		}
 		return h.failDeployment(ctx, logger, deployment, errors.Wrap(err, "failed to check runner status").Error())

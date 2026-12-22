@@ -70,10 +70,10 @@ func runningHandler(t *testing.T, deployment *model.DeploymentSummary) (*RunnerS
 		Return(&platformorchestratorcp.GetInternalRunnerResponse{
 			HTTPResponse: &http.Response{StatusCode: http.StatusOK},
 			JSON200:      &internalRunner,
-		}, nil)
+		}, nil).MaxTimes(1)
 	runnerFactory := mockrunners.NewMockRunnerFactory(controller)
 	runner := mockrunners.NewMockRunnerInterface(controller)
-	runnerFactory.EXPECT().CreateRunner(gomock.Any(), internalRunner, deployment).Return(runner, nil)
+	runnerFactory.EXPECT().CreateRunner(gomock.Any(), internalRunner, deployment).Return(runner, nil).MaxTimes(1)
 	return New(database, new(hmessaging.RecordingPublisher), controlPlane, runnerFactory), runner
 }
 
@@ -102,35 +102,52 @@ func TestHandleRetriesWhileRunnerIsActive(t *testing.T) {
 	}
 }
 
-func TestHandleFailsStuckRunner(t *testing.T) {
-	deployment := &model.DeploymentSummary{
-		Id: uuid.New(), OrgId: testOrgID, RunnerId: testRunnerID,
-		Status: model.DeploymentStatusExecuting, CreatedAt: time.Now(), Revision: 3,
+func TestHandleFailsDeployment(t *testing.T) {
+	stuck := &runners.RunnerStatus{IsStuck: true, Message: "service account not found"}
+	tests := map[string]struct {
+		age     time.Duration
+		status  *runners.RunnerStatus
+		err     error
+		message string
+	}{
+		"stuck runner":     {status: stuck, message: "service account not found"},
+		"missing secret":   {err: vault.ErrSecretNotFound, message: "failed to check runner status: not found"},
+		"deadline reached": {age: model.RunnerExecutionBudget, message: "deployment timeout - runner did not complete within expected time"},
 	}
-	handler, runner := runningHandler(t, deployment)
-	database := handler.db.(*mockmodel.MockDatabaser)
-	transaction := mockmodel.NewMockTxWithCommit(gomock.NewController(t))
-	database.EXPECT().BeginTx(gomock.Any(), nil).Return(transaction, nil)
-	transaction.EXPECT().Rollback().Return(nil)
-	transaction.EXPECT().Commit().Return(nil)
-	runner.EXPECT().CheckStatus(gomock.Any()).Return(&runners.RunnerStatus{IsStuck: true, Message: "service account not found"}, nil)
-	failed := *deployment
-	failed.Status = model.DeploymentStatusFailed
-	failed.StatusMessage = "service account not found"
-	database.EXPECT().UpdateDeploymentStatusAndOutputs(gomock.Any(), transaction, deployment.Id, model.UpdateDeploymentStatusAndOutputsParams{
-		Status: model.DeploymentStatusFailed, StatusMessage: "service account not found",
-		ExpectedRevision: opt.Of(int64(3)),
-	}).Return(&failed, nil)
-	database.EXPECT().CreateDeploymentHistoryRecord(gomock.Any(), transaction, &failed).Return(nil)
-	store := new(reliableoutbox.InMemoryStorage[*hstandardoutbox.PendingEventMessage])
-	database.EXPECT().InsertPendingEventMessages(gomock.Any(), transaction, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ model.Tx, messages []*hstandardoutbox.PendingEventMessage) ([]*hstandardoutbox.PendingEventMessage, error) {
-			store.Put(messages)
-			return messages, nil
-		})
-	database.EXPECT().AsReliableOutboxStore().Return(store)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			deployment := &model.DeploymentSummary{
+				Id: uuid.New(), OrgId: testOrgID, RunnerId: testRunnerID,
+				Status: model.DeploymentStatusExecuting, CreatedAt: time.Now().Add(-tt.age), Revision: 3,
+			}
+			handler, runner := runningHandler(t, deployment)
+			if tt.age == 0 {
+				runner.EXPECT().CheckStatus(gomock.Any()).Return(tt.status, tt.err)
+			}
+			database := handler.db.(*mockmodel.MockDatabaser)
+			transaction := mockmodel.NewMockTxWithCommit(gomock.NewController(t))
+			database.EXPECT().BeginTx(gomock.Any(), nil).Return(transaction, nil)
+			transaction.EXPECT().Rollback().Return(nil)
+			transaction.EXPECT().Commit().Return(nil)
+			failed := *deployment
+			failed.Status = model.DeploymentStatusFailed
+			failed.StatusMessage = tt.message
+			database.EXPECT().UpdateDeploymentStatusAndOutputs(gomock.Any(), transaction, deployment.Id, model.UpdateDeploymentStatusAndOutputsParams{
+				Status: model.DeploymentStatusFailed, StatusMessage: tt.message,
+				ExpectedRevision: opt.Of(int64(3)),
+			}).Return(&failed, nil)
+			database.EXPECT().CreateDeploymentHistoryRecord(gomock.Any(), transaction, &failed).Return(nil)
+			store := new(reliableoutbox.InMemoryStorage[*hstandardoutbox.PendingEventMessage])
+			database.EXPECT().InsertPendingEventMessages(gomock.Any(), transaction, gomock.Any()).DoAndReturn(
+				func(_ context.Context, _ model.Tx, messages []*hstandardoutbox.PendingEventMessage) ([]*hstandardoutbox.PendingEventMessage, error) {
+					store.Put(messages)
+					return messages, nil
+				})
+			database.EXPECT().AsReliableOutboxStore().Return(store)
 
-	require.NoError(t, handler.Handle(t.Context(), zaptest.NewLogger(t), statusDelivery(t, deployment.Id)))
+			require.NoError(t, handler.Handle(t.Context(), zaptest.NewLogger(t), statusDelivery(t, deployment.Id)))
+		})
+	}
 }
 
 func TestHandleStopsAfterDeploymentCompletes(t *testing.T) {
