@@ -56,6 +56,9 @@ func TestConfigLoading_CheckDefault(t *testing.T) {
 		IamUrl:                             "http://iam:8080",
 		VaultURL:                           "http://vault:8200",
 		VaultAuth:                          "token",
+		VaultAuthMount:                     "kubernetes",
+		VaultKVMount:                       "secret",
+		VaultTransitMount:                  "transit",
 		OidcIssuerUrl:                      "http://oidc-issuer:8080",
 		KubernetesRunnerPodSchedulingDelay: 5 * time.Minute,
 		RunnerCommandTTL:                   24 * time.Hour,
@@ -67,6 +70,8 @@ func TestConfigLoading_CheckDefault(t *testing.T) {
 	t.Setenv("DATABASE_SSLMODE", "require")
 	require.NoError(t, hconfig.LoadConfigWithoutRetag(cfg))
 	require.Equal(t, "require", cfg.DatabaseSSLMode)
+	t.Setenv("VAULT_TRANSIT_MOUNT", "team/transit/")
+	require.ErrorContains(t, hconfig.LoadConfigWithoutRetag(cfg), "VaultTransitMount")
 }
 
 func TestDeploymentQueueDefaultTTLMustNotExceedMaximum(t *testing.T) {

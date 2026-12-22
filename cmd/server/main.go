@@ -202,7 +202,7 @@ func main() {
 	vaultHttpClient := &http.Client{
 		Transport: otelhttp.NewTransport(http.DefaultTransport),
 	}
-	hvaultapiClient, err := hvaultapi.NewWithDefaults(cfg.VaultURL, cfg.VaultAuth, cfg.VaultRole, vaultHttpClient, zap.L(), func(config *vaultapi.Config) {
+	hvaultapiClient, err := hvaultapi.NewWithAuthMount(cfg.VaultURL, cfg.VaultAuth, cfg.VaultRole, cfg.VaultAuthMount, vaultHttpClient, zap.L(), func(config *vaultapi.Config) {
 		config.MaxRetries = 2
 	})
 	if err != nil {
@@ -211,7 +211,7 @@ func main() {
 
 	hvaultapiClient.WaitUntilReady(ctx)
 	go hvaultapiClient.PeriodicallyRenewToken(ctx)
-	vlt := vault.NewVaultClient(hvaultapiClient.Client(), zap.L())
+	vlt := vault.NewVaultClient(hvaultapiClient.Client(), cfg.VaultKVMount, cfg.VaultTransitMount, zap.L())
 
 	server := api.Server{
 		EventPublisher:           eventPublisher,

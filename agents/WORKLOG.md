@@ -369,3 +369,9 @@ The first plan of a new Environment was stored as its state head, so a first Dep
 Since 5.0.0 an Environment with an applied, replanned or retained plan stayed in `deleting`: the rows that link a plan to another Deployment have no cascade, so the final delete failed on a foreign key. `DeleteDeploymentsForEnv` now removes the pipeline runs and retained plans of the Environment first. No schema change. Found by deleting test Environments on a real installation. The new model test covers all three links and fails on 5.0.1.
 
 The source vulnerability gate then stopped on GO-2026-7138 in the indirect `go-openapi/swag/yamlutils`. Updated to `0.27.1`, the first fixed version; no other direct dependency moved.
+
+## 2026-12-22: Central Vault and Vault outages
+
+The paths of the auth method, the KV engine and the Transit engine are settings now (`VAULT_AUTH_MOUNT`, `VAULT_KV_MOUNT`, `VAULT_TRANSIT_MOUNT`). The login path comes from golib `hvaultapi` 1.2.0, which also waits for Vault at startup.
+
+Every failed request in `internal/vault` matches `vault.ErrRequestFailed`. The Runner status check retries on it, because an unreadable credential says nothing about the Job. A missing secret still fails the Deployment. The test covers the `kubernetes`, EKS and GKE clients against a closed port; ECS uses the credential exchange of EKS. The dispatch path is unchanged: without Vault, a new Deployment fails before a Job exists.

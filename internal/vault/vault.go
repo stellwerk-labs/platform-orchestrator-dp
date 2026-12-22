@@ -10,11 +10,6 @@ import (
 	"go.uber.org/zap"
 )
 
-const (
-	SecretPrefix  = "secret"
-	TransitPrefix = "transit"
-)
-
 var (
 	ErrSecretNotFound = errors.New("not found")
 
@@ -47,12 +42,12 @@ type vaultClient struct {
 	logger      *zap.Logger
 }
 
-// NewVaultClient creates a new instance of a Client for internal Vault
-func NewVaultClient(vaultApiClient *vaultapi.Client, logger *zap.Logger) VaultClientInterface {
+// NewVaultClient creates a client for the KV v2 and Transit engines mounted at the given paths
+func NewVaultClient(vaultApiClient *vaultapi.Client, kvMount, transitMount string, logger *zap.Logger) VaultClientInterface {
 	return &vaultClient{
 		client:      vaultApiClient,
-		path:        SecretPrefix,
-		transitPath: TransitPrefix,
+		path:        kvMount,
+		transitPath: transitMount,
 		logger:      logger,
 	}
 }

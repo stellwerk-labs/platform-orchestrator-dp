@@ -58,7 +58,7 @@ func TestInstallationSettingsPeer(t *testing.T) {
 		client, err := vaultapi.NewClient(config)
 		require.NoError(t, err)
 		client.SetToken(os.Getenv("COST_POLICY_TEST_VAULT_TOKEN"))
-		server.Vault = vault.NewVaultClient(client, zap.NewNop())
+		server.Vault = vault.NewVaultClient(client, "secret", "transit", zap.NewNop())
 	}
 	e := echo.New()
 	server.MapRoutes(e)

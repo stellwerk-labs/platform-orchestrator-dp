@@ -70,7 +70,7 @@ func TestNativeMixedConsumerRetainsControlsAndPhaseLogs(t *testing.T) {
 	client, err := vaultapi.NewClient(vc)
 	require.NoError(t, err)
 	client.SetToken(os.Getenv("COST_POLICY_TEST_VAULT_TOKEN"))
-	server := &api.Server{Database: store, Logger: zap.NewNop(), Vault: vault.NewVaultClient(client, zap.NewNop())}
+	server := &api.Server{Database: store, Logger: zap.NewNop(), Vault: vault.NewVaultClient(client, "secret", "transit", zap.NewNop())}
 	material, err := (api.DeploymentLogMaterialService{Vault: server.Vault}).Generate(ctx)
 	require.NoError(t, err)
 	org, environment := "mixed-"+uuid.NewString(), uuid.New()

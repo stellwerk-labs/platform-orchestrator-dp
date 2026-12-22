@@ -84,6 +84,10 @@ type Configuration struct {
 	VaultAuth string `env:"VAULT_AUTH" validate:"required"`
 	VaultRole string `env:"VAULT_ROLE"`
 
+	VaultAuthMount    string `env:"VAULT_AUTH_MOUNT, default=kubernetes" validate:"required,startsnotwith=/,endsnotwith=/"`
+	VaultKVMount      string `env:"VAULT_KV_MOUNT, default=secret"       validate:"required,startsnotwith=/,endsnotwith=/"`
+	VaultTransitMount string `env:"VAULT_TRANSIT_MOUNT, default=transit" validate:"required,startsnotwith=/,endsnotwith=/"`
+
 	OidcIssuerUrl string `env:"OIDC_ISSUER_URL" validate:"omitempty,url"`
 
 	MetadataOutputKey string `env:"METADATA_KEY, default=platform_orchestrator_metadata"`

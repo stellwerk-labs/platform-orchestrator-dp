@@ -31,7 +31,7 @@ func TestCredentialCustodyAndRotationWithRealVault(t *testing.T) {
 	client, err := vaultapi.NewClient(config)
 	require.NoError(t, err)
 	client.SetToken(os.Getenv("COST_POLICY_TEST_VAULT_TOKEN"))
-	vlt := vault.NewVaultClient(client, zap.NewNop())
+	vlt := vault.NewVaultClient(client, "secret", "transit", zap.NewNop())
 	connection := os.Getenv("MODEL_TEST_DB_CONNECTION_STRING")
 	admin, err := sql.Open("postgres", connection)
 	require.NoError(t, err)
@@ -71,7 +71,7 @@ func TestCredentialCustodyAndRotationWithRealVault(t *testing.T) {
 	unavailable, err := vaultapi.NewClient(config)
 	require.NoError(t, err)
 	unavailable.SetMaxRetries(0)
-	_, err = Encrypt(ctx, vault.NewVaultClient(unavailable, zap.NewNop()), "never-expose-this-key")
+	_, err = Encrypt(ctx, vault.NewVaultClient(unavailable, "secret", "transit", zap.NewNop()), "never-expose-this-key")
 	require.ErrorIs(t, err, ErrCredentialUnavailable)
 	require.NotContains(t, err.Error(), "never-expose")
 }

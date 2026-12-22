@@ -32,7 +32,7 @@ func managedLogVault(t *testing.T) vault.VaultClientInterface {
 	client, err := vaultapi.NewClient(config)
 	require.NoError(t, err)
 	client.SetToken(os.Getenv("COST_POLICY_TEST_VAULT_TOKEN"))
-	return vault.NewVaultClient(client, zap.NewNop())
+	return vault.NewVaultClient(client, "secret", "transit", zap.NewNop())
 }
 
 func TestManagedDeploymentLogsCreationAndRetrieval(t *testing.T) {
@@ -82,7 +82,7 @@ func TestManagedDeploymentLogsCreationAndRetrieval(t *testing.T) {
 	outageClient, err := vaultapi.NewClient(outageConfig)
 	require.NoError(t, err)
 	outageClient.SetToken("owned-fixture-only")
-	f.server.Vault = vault.NewVaultClient(outageClient, zap.NewNop())
+	f.server.Vault = vault.NewVaultClient(outageClient, "secret", "transit", zap.NewNop())
 	unavailable := f.call(http.MethodGet, path+"?decrypt=true", nil, f.actor, "")
 	require.Equal(t, http.StatusInternalServerError, unavailable.Code)
 	require.NotContains(t, unavailable.Body.String(), "runner private output")

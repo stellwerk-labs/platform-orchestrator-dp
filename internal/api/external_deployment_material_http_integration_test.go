@@ -137,7 +137,7 @@ func TestExternalDeploymentMaterialRequiresExactReceiptAndPreservesHistoricalAcc
 	adapter := &ExternalDeploymentHTTPAdapter{
 		Issuer: "platform-orchestrator-cp", VerificationKey: publicKey,
 		Admission:          ExternalDeploymentAdmissionService{Database: store, Authorizer: CoreExternalDeploymentGrantClient{}, Logger: zap.NewNop()},
-		Materials:          ExternalOperationMaterialService{Vault: vault.NewVaultClient(vaultClient, zap.NewNop())},
+		Materials:          ExternalOperationMaterialService{Vault: vault.NewVaultClient(vaultClient, "secret", "transit", zap.NewNop())},
 		ControlPlaneClient: cpClient, EventPublisher: &hmessaging.RecordingPublisher{}, Logger: zap.NewNop(), Now: func() time.Time { return now },
 		RunnerLogsReader: func(_ context.Context, filename string) (io.ReadCloser, error) {
 			require.Equal(t, environmentUUID.String()+"/"+deployment.Id.String(), filename)

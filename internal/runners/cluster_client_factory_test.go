@@ -260,7 +260,7 @@ func TestGetClusterClient_ReportsVaultOutage(t *testing.T) {
 	outage.Close()
 	vaultAPI, err := vaultapi.NewClient(&vaultapi.Config{Address: outage.URL})
 	require.NoError(t, err)
-	vlt := vault.NewVaultClient(vaultAPI, zap.NewNop())
+	vlt := vault.NewVaultClient(vaultAPI, "secret", "transit", zap.NewNop())
 	oidcProvider := oidc.NewProvider("https://orchestrator.example.test", vlt, oidc.ProviderOptions{})
 	factory := NewClientFactory(http.DefaultClient, oidcProvider, zap.NewNop())
 
