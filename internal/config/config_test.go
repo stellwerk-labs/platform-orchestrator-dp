@@ -70,8 +70,16 @@ func TestConfigLoading_CheckDefault(t *testing.T) {
 	t.Setenv("DATABASE_SSLMODE", "require")
 	require.NoError(t, hconfig.LoadConfigWithoutRetag(cfg))
 	require.Equal(t, "require", cfg.DatabaseSSLMode)
+	require.NoError(t, cfg.ValidateVaultMounts())
 	t.Setenv("VAULT_TRANSIT_MOUNT", "team/transit/")
-	require.ErrorContains(t, hconfig.LoadConfigWithoutRetag(cfg), "VaultTransitMount")
+	require.NoError(t, hconfig.LoadConfigWithoutRetag(cfg))
+	require.ErrorContains(t, cfg.ValidateVaultMounts(), "VAULT_TRANSIT_MOUNT")
+	cfg.VaultTransitMount = "team/transit"
+	cfg.VaultKVMount = "team//kv"
+	require.ErrorContains(t, cfg.ValidateVaultMounts(), "VAULT_KV_MOUNT")
+	cfg.VaultKVMount = "team/kv"
+	cfg.VaultAuthMount = "team/../kubernetes"
+	require.ErrorContains(t, cfg.ValidateVaultMounts(), "VAULT_AUTH_MOUNT")
 }
 
 func TestDeploymentQueueDefaultTTLMustNotExceedMaximum(t *testing.T) {

@@ -2,6 +2,7 @@ package createdephandler
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -73,15 +74,24 @@ func prepUnitTest(t *testing.T) (*CreateDepHandler, *mockmodel.MockDatabaser, *m
 	db := mockmodel.NewMockDatabaser(ctrl)
 	db.EXPECT().FreezeDeploymentCostPolicy(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	db.EXPECT().ReserveRunnerDispatch(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	var firstAttempt sql.NullTime
 	db.EXPECT().BeginDeploymentDispatch(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, dep *model.DeploymentSummary) (time.Time, error) {
 		first := dep.CreatedAt
 		if first.IsZero() {
 			first = time.Now()
 		}
+		firstAttempt = sql.NullTime{Time: first, Valid: true}
 		return first.Add(model.RunnerExecutionBudget), nil
 	}).AnyTimes()
 	tx := mockmodel.NewMockTxWithCommit(ctrl)
 	db.EXPECT().BeginTx(gomock.Any(), gomock.Any()).Return(tx, nil).AnyTimes()
+	db.EXPECT().GetDeploymentDispatchBudget(gomock.Any(), nil, depId).DoAndReturn(func(context.Context, model.Tx, uuid.UUID) (model.DeploymentDispatchBudget, error) {
+		return model.DeploymentDispatchBudget{FirstAttemptAt: firstAttempt}, nil
+	}).AnyTimes()
+	db.EXPECT().GetDeploymentDispatchBudget(gomock.Any(), tx, depId).DoAndReturn(func(context.Context, model.Tx, uuid.UUID) (model.DeploymentDispatchBudget, error) {
+		return model.DeploymentDispatchBudget{FirstAttemptAt: firstAttempt}, nil
+	}).AnyTimes()
+	tx.EXPECT().ExecContext(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 	tx.EXPECT().Commit().Return(nil).AnyTimes()
 	tx.EXPECT().Rollback().Return(nil).AnyTimes()
 	pub := new(hmessaging.RecordingPublisher)
@@ -245,15 +255,10 @@ func TestHandle_start_runner_error(t *testing.T) {
 	mockRunner.EXPECT().IsRunning(gomock.Any()).Return(false, nil)
 	mockRunner.EXPECT().Start(gomock.Any()).Return(errors.New("failed to create job"))
 
-	db.EXPECT().UpdateDeploymentStatusAndOutputs(gomock.Any(), gomock.Not(nil), depId, model.UpdateDeploymentStatusAndOutputsParams{
-		Status:           model.DeploymentStatusFailed,
-		StatusMessage:    "internal failure - please contact support",
-		ExpectedRevision: opt.Of(int64(0)),
-	}).Return(&model.DeploymentSummary{}, nil).Times(1)
-
-	db.EXPECT().CreateDeploymentHistoryRecord(gomock.Any(), gomock.Not(nil), gomock.Not(nil)).Return(nil)
-
-	require.NoError(t, h.Handle(t.Context(), zaptest.NewLogger(t), hmessaging.Delivery{Message: hmessaging.Message{Data: buildDepEvent(t, orgId, depId)}}))
+	err := h.Handle(t.Context(), zaptest.NewLogger(t), hmessaging.Delivery{Message: hmessaging.Message{Data: buildDepEvent(t, orgId, depId)}})
+	_, retry := hmessaging.AsRetryError(err)
+	require.True(t, retry)
+	require.ErrorContains(t, err, "Runner dispatch outcome is unresolved")
 }
 
 func TestHandle_start_runner_user_error(t *testing.T) {
@@ -301,15 +306,10 @@ func TestHandle_start_runner_user_error(t *testing.T) {
 	mockRunner.EXPECT().IsRunning(gomock.Any()).Return(false, nil)
 	mockRunner.EXPECT().Start(gomock.Any()).Return(usererrors.NewUserError("a user error occurred"))
 
-	db.EXPECT().UpdateDeploymentStatusAndOutputs(gomock.Any(), gomock.Not(nil), depId, model.UpdateDeploymentStatusAndOutputsParams{
-		Status:           model.DeploymentStatusFailed,
-		StatusMessage:    "a user error occurred",
-		ExpectedRevision: opt.Of(int64(0)),
-	}).Return(&model.DeploymentSummary{}, nil).Times(1)
-
-	db.EXPECT().CreateDeploymentHistoryRecord(gomock.Any(), gomock.Not(nil), gomock.Not(nil)).Return(nil)
-
-	require.NoError(t, h.Handle(t.Context(), zaptest.NewLogger(t), hmessaging.Delivery{Message: hmessaging.Message{Data: buildDepEvent(t, orgId, depId)}}))
+	err := h.Handle(t.Context(), zaptest.NewLogger(t), hmessaging.Delivery{Message: hmessaging.Message{Data: buildDepEvent(t, orgId, depId)}})
+	_, retry := hmessaging.AsRetryError(err)
+	require.True(t, retry)
+	require.ErrorContains(t, err, "Runner dispatch outcome is unresolved")
 }
 
 func TestHandle_success(t *testing.T) {
@@ -364,6 +364,7 @@ func TestHandle_success(t *testing.T) {
 	mockRunner := mockrunners.NewMockRunnerInterface(ctrl)
 	mockRunner.EXPECT().IsRunning(gomock.Any()).Return(false, nil)
 	mockRunner.EXPECT().Start(gomock.Any()).DoAndReturn(func(context.Context) error {
+		require.Len(t, publisher.Messages(), 1, "watchdog must exist before Start")
 		assert.Equal(t, orgId+"/"+depId.String(), bundleStore.name)
 		assert.NotEmpty(t, bundleStore.payload)
 		return nil
@@ -482,23 +483,19 @@ func TestHandle_start_runner_kubernetes_agent_not_reachable_tolerance_exceeded(t
 	mockRunner.EXPECT().IsRunning(gomock.Any()).Return(false, nil)
 	mockRunner.EXPECT().Start(gomock.Any()).Return(runners.ErrKubernetesAgentNotReachableRetry)
 
-	// Should fail deployment since tolerance is exceeded
-	db.EXPECT().UpdateDeploymentStatusAndOutputs(gomock.Any(), gomock.Not(nil), depId, model.UpdateDeploymentStatusAndOutputsParams{
-		Status:           model.DeploymentStatusFailed,
-		StatusMessage:    `kubernetes-agent runner "default" not reachable, please check your network connectivity and configuration: kubernetes agent not reachable`,
-		ExpectedRevision: opt.Of(int64(0)),
-	}).Return(&model.DeploymentSummary{}, nil).Times(1)
+	// An expired connectivity tolerance does not prove that the earlier launch failed.
 
-	db.EXPECT().CreateDeploymentHistoryRecord(gomock.Any(), gomock.Not(nil), gomock.Not(nil)).Return(nil)
-
-	require.NoError(t, h.Handle(t.Context(), zaptest.NewLogger(t), hmessaging.Delivery{Message: hmessaging.Message{Data: buildDepEvent(t, orgId, depId)}}))
+	err := h.Handle(t.Context(), zaptest.NewLogger(t), hmessaging.Delivery{Message: hmessaging.Message{Data: buildDepEvent(t, orgId, depId)}})
+	_, retry := hmessaging.AsRetryError(err)
+	require.True(t, retry)
+	require.ErrorContains(t, err, "Runner dispatch outcome is unresolved")
 }
 
 func TestRetainedDispatchFailsClosedWhenFeatureDisabled(t *testing.T) {
 	for _, mode := range []model.DeploymentMode{model.DeploymentModeDeployPlan, model.DeploymentModeDeploy} {
 		t.Run(string(mode), func(t *testing.T) {
-			handler := &CreateDepHandler{}
-			err := handler.handleInner(t.Context(), zaptest.NewLogger(t), &model.DeploymentSummary{Mode: mode, HasRetainedPlan: true})
+			handler, _, _, _, _ := prepUnitTest(t)
+			err := handler.handleInner(t.Context(), zaptest.NewLogger(t), &model.DeploymentSummary{Id: depId, Mode: mode, HasRetainedPlan: true})
 			require.ErrorContains(t, err, "retained plan execution is disabled")
 		})
 	}
@@ -539,4 +536,39 @@ func TestNativePipelineRoutesOnlyToV2Dispatcher(t *testing.T) {
 			require.True(t, called, "Native cannot reach the nil legacy factory")
 		})
 	}
+}
+
+func TestCreateReplayDoesNotConsultRunnerForDispatchWithNoRecordedVersion(t *testing.T) {
+	controller := gomock.NewController(t)
+	db := mockmodel.NewMockDatabaser(controller)
+	publisher := new(hmessaging.RecordingPublisher)
+	handler := &CreateDepHandler{db: db, publisher: publisher}
+	deployment := &model.DeploymentSummary{Id: depId, OrgId: orgId, RunnerId: runnerId}
+	db.EXPECT().GetDeploymentDispatchBudget(gomock.Any(), nil, depId).Return(model.DeploymentDispatchBudget{
+		FirstAttemptAt: sql.NullTime{Time: time.Now(), Valid: true},
+	}, nil)
+	require.NoError(t, handler.handleInner(t.Context(), zaptest.NewLogger(t), deployment))
+	require.Len(t, publisher.Messages(), 1)
+	require.Equal(t, string(genevents.IoPlatformOrchestratorRunnerCheckStatus), publisher.Messages()[0].Subject)
+}
+
+func TestCreateReplayWithChangedRunnerConfigurationDoesNotLaunch(t *testing.T) {
+	controller := gomock.NewController(t)
+	db := mockmodel.NewMockDatabaser(controller)
+	cp := mockplatformorchestratorcp.NewMockClientWithResponsesInterface(controller)
+	publisher := new(hmessaging.RecordingPublisher)
+	handler := &CreateDepHandler{db: db, publisher: publisher, controlPlaneClient: cp}
+	deployment := &model.DeploymentSummary{Id: depId, OrgId: orgId, RunnerId: runnerId}
+	id := uuid.New()
+	runner := platformorchestratorcp.InternalRunner{Id: runnerId, Uuid: &id, UpdatedAt: time.Now()}
+	db.EXPECT().GetDeploymentDispatchBudget(gomock.Any(), nil, depId).Return(model.DeploymentDispatchBudget{
+		FirstAttemptAt:             sql.NullTime{Time: time.Now(), Valid: true},
+		RunnerConfigurationVersion: sql.NullString{String: "previous:version", Valid: true},
+	}, nil)
+	cp.EXPECT().GetInternalRunnerWithResponse(gomock.Any(), orgId, runnerId).Return(&platformorchestratorcp.GetInternalRunnerResponse{
+		HTTPResponse: &http.Response{StatusCode: http.StatusOK}, JSON200: &runner,
+	}, nil)
+	require.NoError(t, handler.handleInner(t.Context(), zaptest.NewLogger(t), deployment))
+	require.Len(t, publisher.Messages(), 1)
+	require.Equal(t, string(genevents.IoPlatformOrchestratorRunnerCheckStatus), publisher.Messages()[0].Subject)
 }

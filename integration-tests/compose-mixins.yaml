@@ -1,22 +1,25 @@
 services:
   nats:
-    image: nats:2.12-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    image: nats:2.15.4-scratch@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
     command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
     ports:
       - "${NATS_PORT:-4222}:4222"
       - "${NATS_HEALTH_PORT:-8222}:8222"
     volumes:
       - nats-data:/data
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8222/healthz"]
-      interval: 2s
-      timeout: 2s
-      retries: 15
+  nats-ready:
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+    entrypoint: ["sh", "-ec"]
+    command:
+      - timeout 60 sh -c 'until wget --spider -q http://nats:8222/healthz; do sleep 1; done'
+    depends_on:
+      nats:
+        condition: service_started
   isolated-nats:
     profiles: ["tests"]
-    image: nats:2.12-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    image: nats:2.15.4-scratch@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
     command: ["--jetstream", "--http_port", "8222"]
-    ports: ["127.0.0.1::4222"]
+    ports: ["127.0.0.1::4222", "127.0.0.1::8222"]
   platform-orchestrator-cp-platform-orchestrator-cp:
     environment:
       LOG_LEVEL: debug
@@ -38,14 +41,14 @@ services:
       DEPLOYMENTS_COMPLETED_BEFORE: 10s
       VAULT_AUTH: token:mytoken
     depends_on:
-      nats:
-        condition: service_healthy
+      nats-ready:
+        condition: service_completed_successfully
       vault-init:
         condition: service_completed_successfully
       platform-orchestrator-iam-ready:
         condition: service_completed_successfully
   platform-orchestrator-dp-ready:
-    image: nats:2.12-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     entrypoint: ["sh", "-c"]
     command:
       - timeout 60 sh -c 'until wget --spider -q http://platform-orchestrator-dp-platform-orchestrator-dp:8080/health; do sleep 1; done'
@@ -70,10 +73,10 @@ services:
       DD_AGENT_HOST: ""
       SHUTDOWN_DELAY: 1s
     depends_on:
-      nats:
-        condition: service_healthy
+      nats-ready:
+        condition: service_completed_successfully
   platform-orchestrator-iam-ready:
-    image: nats:2.12-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     entrypoint: ["sh", "-c"]
     command:
       - timeout 60 sh -c 'until wget --spider -q http://platform-orchestrator-iam-platform-orchestrator-iam:8080/health; do sleep 1; done'
@@ -81,19 +84,17 @@ services:
       platform-orchestrator-iam-platform-orchestrator-iam:
         condition: service_started
   vault:
-    image: hashicorp/vault:1.14@sha256:14be0a8eb323181a56d10facab3b424809d9921e85d2f2678126ce232766a8e1
+    image: openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
     environment:
-      VAULT_DEV_ROOT_TOKEN_ID: mytoken
-      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
-    cap_add:
-      - IPC_LOCK
+      BAO_DEV_ROOT_TOKEN_ID: mytoken
+    command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
     ports:
       - "${VAULT_PORT:-8200}:8200"
   vault-init:
-    image: hashicorp/vault:1.14@sha256:14be0a8eb323181a56d10facab3b424809d9921e85d2f2678126ce232766a8e1
+    image: openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
     environment:
-      VAULT_TOKEN: mytoken
-      VAULT_ADDR: http://vault:8200
+      BAO_TOKEN: mytoken
+      BAO_ADDR: http://vault:8200
     depends_on:
       vault:
         condition: service_started
@@ -101,7 +102,7 @@ services:
       - "sh"
       - "-ec"
       - |
-        timeout 60 sh -c 'until vault status >/dev/null; do sleep 1; done'
-        vault secrets list -format=json | grep -q '"transit/"' || vault secrets enable transit
+        timeout 60 sh -c 'until bao status >/dev/null; do sleep 1; done'
+        bao secrets list -format=json | grep -q '"transit/"' || bao secrets enable transit
 volumes:
   nats-data:

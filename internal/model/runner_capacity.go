@@ -97,7 +97,7 @@ func ReserveRunnerDispatch(ctx context.Context, db Databaser, dep *DeploymentSum
 // began. A failed status and an exhausted dispatch budget prove neither.
 func ReleaseRunnerJob(ctx context.Context, tx Tx, deploymentID uuid.UUID) error {
 	_, err := tx.ExecContext(ctx, `UPDATE runner_job_reservations r SET released_at=COALESCE(released_at,now())
- WHERE deployment_id=$1 AND (EXISTS(SELECT 1 FROM deployment_dispatch_budgets b WHERE b.deployment_id=r.deployment_id AND (b.completion_received_at IS NOT NULL OR (b.first_attempt_at IS NULL AND NOT b.legacy)))
+ WHERE deployment_id=$1 AND (EXISTS(SELECT 1 FROM deployment_dispatch_budgets b WHERE b.deployment_id=r.deployment_id AND (b.completion_received_at IS NOT NULL OR b.runner_stopped_at IS NOT NULL OR (b.first_attempt_at IS NULL AND NOT b.legacy)))
  OR EXISTS(SELECT 1 FROM runner_event_inbox i WHERE i.deployment_id=r.deployment_id AND i.event_type='deployment-result' AND i.org_id=r.org_id AND i.runner_id=r.runner_id)
  OR EXISTS(SELECT 1 FROM deployment_late_runner_results l WHERE l.deployment_id=r.deployment_id)
  OR EXISTS(SELECT 1 FROM deployment_outcome_acknowledgements a WHERE a.deployment_id=r.deployment_id))`, deploymentID)
@@ -136,7 +136,9 @@ func RecordLateOrdinaryRunnerCompletion(ctx context.Context, tx Tx, dep *Deploym
 		return false, err
 	}
 	var active bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runner_job_reservations WHERE deployment_id=$1 AND org_id=$2 AND runner_id=$3 AND released_at IS NULL)`, dep.Id, dep.OrgId, dep.RunnerId).Scan(&active); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM runner_job_reservations r
+ JOIN deployment_dispatch_budgets b ON b.deployment_id=r.deployment_id
+ WHERE r.deployment_id=$1 AND r.org_id=$2 AND r.runner_id=$3 AND (r.released_at IS NULL OR b.runner_stopped_at IS NOT NULL))`, dep.Id, dep.OrgId, dep.RunnerId).Scan(&active); err != nil {
 		return false, err
 	}
 	if !active {

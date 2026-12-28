@@ -480,6 +480,7 @@ func TestKubernetesRunner_CheckStatus_JobCompleted_Success(t *testing.T) {
 	status, err := runner.CheckStatus(context.Background())
 	require.NoError(t, err)
 	assert.True(t, status.IsCompleted)
+	assert.False(t, status.StopConfirmed, "counters alone do not prove termination")
 	assert.False(t, status.IsStuck)
 }
 
@@ -493,10 +494,11 @@ func TestKubernetesRunner_CheckStatus_JobCompleted_Failed(t *testing.T) {
 	runner, deploymentSummary, _ := createTestKubernetesRunner(t, mockK8s, mockVault)
 
 	jobStatus := &v1.JobStatus{
-		Succeeded: 0,
-		Failed:    1,
-		Active:    0,
-		StartTime: &metav1.Time{Time: time.Now().Add(-30 * time.Second)},
+		Succeeded:  0,
+		Failed:     1,
+		Active:     0,
+		StartTime:  &metav1.Time{Time: time.Now().Add(-30 * time.Second)},
+		Conditions: []v1.JobCondition{{Type: v1.JobFailed, Status: corev1.ConditionTrue}},
 	}
 
 	mockK8s.EXPECT().CheckJobStatus(gomock.Any(), "platform-orchestrator-runner", deploymentSummary.Id.String()).
@@ -505,6 +507,7 @@ func TestKubernetesRunner_CheckStatus_JobCompleted_Failed(t *testing.T) {
 	status, err := runner.CheckStatus(context.Background())
 	require.NoError(t, err)
 	assert.True(t, status.IsCompleted)
+	assert.True(t, status.StopConfirmed)
 	assert.False(t, status.IsStuck)
 }
 
@@ -596,6 +599,8 @@ func TestKubernetesRunner_CheckStatus_JobActive_PodNotReady_ExceedsDelay(t *test
 	mockK8s.EXPECT().GetObjectWarningEvents(gomock.Any(), "platform-orchestrator-runner", "test-pod").
 		Return(warningEvents, nil)
 
+	mockK8s.EXPECT().ExpireJob(gomock.Any(), "platform-orchestrator-runner", deploymentSummary.Id.String()).Return(nil)
+
 	status, err := runner.CheckStatus(context.Background())
 	require.NoError(t, err)
 	assert.False(t, status.IsCompleted)
@@ -629,6 +634,8 @@ func TestKubernetesRunner_CheckStatus_PodNotFound_ExceedsDelay(t *testing.T) {
 		Return(nil, kubernetes.ErrNotFound).Times(2)
 	mockK8s.EXPECT().GetObjectWarningEvents(gomock.Any(), "platform-orchestrator-runner", deploymentSummary.Id.String()).
 		Return(warningEvents, nil)
+
+	mockK8s.EXPECT().ExpireJob(gomock.Any(), "platform-orchestrator-runner", deploymentSummary.Id.String()).Return(nil)
 
 	status, err := runner.CheckStatus(context.Background())
 	require.NoError(t, err)
@@ -725,6 +732,8 @@ func TestKubernetesRunner_CheckStatus_GetObjectWarningEvents_Forbidden(t *testin
 		Return(&corev1.Pod{Status: *podStatus, ObjectMeta: metav1.ObjectMeta{Name: "test-pod", Namespace: "platform-orchestrator-runner"}}, nil).Times(2)
 	mockK8s.EXPECT().GetObjectWarningEvents(gomock.Any(), "platform-orchestrator-runner", "test-pod").
 		Return(nil, kubernetes.ErrK8sActionForbidden)
+
+	mockK8s.EXPECT().ExpireJob(gomock.Any(), "platform-orchestrator-runner", deploymentSummary.Id.String()).Return(nil)
 
 	status, err := runner.CheckStatus(context.Background())
 	require.NoError(t, err)

@@ -2,7 +2,10 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"time"
+
+	"github.com/stellwerk-labs/golib/hvaultapi"
 )
 
 // Configuration ...
@@ -76,7 +79,7 @@ type Configuration struct {
 	ObservationResultCleanupBatchSize int           `env:"OBSERVATION_RESULT_CLEANUP_BATCH_SIZE,default=500" validate:"gte=1,lte=2000"`
 
 	RunnerImage string `env:"RUNNER_IMAGE"`
-	// KubernetesRunnerPodSchedulingDelay is the time we wait for a k8s pod to be scheduled before marking the deployment as failed
+	// KubernetesRunnerPodSchedulingDelay is the time before reporting that a Runner Pod is stuck scheduling.
 	KubernetesRunnerPodSchedulingDelay time.Duration `env:"K8S_RUNNER_POD_SCHEDULING_DELAY, default=5m"`
 	RunnerCommandTTL                   time.Duration `env:"RUNNER_COMMAND_TTL, default=24h"             validate:"gt=0"`
 
@@ -84,9 +87,9 @@ type Configuration struct {
 	VaultAuth string `env:"VAULT_AUTH" validate:"required"`
 	VaultRole string `env:"VAULT_ROLE"`
 
-	VaultAuthMount    string `env:"VAULT_AUTH_MOUNT, default=kubernetes" validate:"required,startsnotwith=/,endsnotwith=/"`
-	VaultKVMount      string `env:"VAULT_KV_MOUNT, default=secret"       validate:"required,startsnotwith=/,endsnotwith=/"`
-	VaultTransitMount string `env:"VAULT_TRANSIT_MOUNT, default=transit" validate:"required,startsnotwith=/,endsnotwith=/"`
+	VaultAuthMount    string `env:"VAULT_AUTH_MOUNT, default=kubernetes"`
+	VaultKVMount      string `env:"VAULT_KV_MOUNT, default=secret"`
+	VaultTransitMount string `env:"VAULT_TRANSIT_MOUNT, default=transit"`
 
 	OidcIssuerUrl string `env:"OIDC_ISSUER_URL" validate:"omitempty,url"`
 
@@ -100,4 +103,17 @@ func (c Configuration) DeploymentAdmissionConfigured() (bool, error) {
 		return false, errors.New("deployment admission requires both Core gateway URL and service bearer token file")
 	}
 	return hasURL, nil
+}
+
+func (c Configuration) ValidateVaultMounts() error {
+	for _, mount := range []struct{ name, path string }{
+		{"VAULT_AUTH_MOUNT", c.VaultAuthMount},
+		{"VAULT_KV_MOUNT", c.VaultKVMount},
+		{"VAULT_TRANSIT_MOUNT", c.VaultTransitMount},
+	} {
+		if err := hvaultapi.ValidateMountPath(mount.path); err != nil {
+			return fmt.Errorf("%s: %w", mount.name, err)
+		}
+	}
+	return nil
 }

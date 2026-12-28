@@ -39,6 +39,7 @@ func TestDispatchBudgetStartsBeforeEffectAndNeverRefreshes(t *testing.T) {
 	require.NoError(t, tx.Commit())
 	dep, _, _, _, err = store.GetDeployment(ctx, nil, "budget-org", dep.Id, GetModeDefault)
 	require.NoError(t, err)
+	dep.DispatchRunnerVersion = "fixture-version-1"
 	deadline, err := BeginDeploymentDispatch(ctx, store, dep)
 	require.NoError(t, err)
 	require.WithinDuration(t, time.Now().Add(time.Hour), deadline, 2*time.Second)
@@ -48,7 +49,11 @@ func TestDispatchBudgetStartsBeforeEffectAndNeverRefreshes(t *testing.T) {
 	require.NoError(t, err)
 	again, err := BeginDeploymentDispatch(ctx, store, dep)
 	require.NoError(t, err)
-	require.Equal(t, deadline, again, "restart/redelivery cannot extend first-attempt budget")
+	require.Equal(t, deadline, again, "identical Runner version preserves the first-attempt budget")
+	dep.DispatchRunnerVersion = "fixture-version-2"
+	_, err = BeginDeploymentDispatch(ctx, store, dep)
+	require.ErrorContains(t, err, "Runner configuration changed")
+	dep.DispatchRunnerVersion = "fixture-version-1"
 	tx, err = store.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	_, err = tx.ExecContext(ctx, `UPDATE deployment_dispatch_budgets SET first_attempt_at=now()-interval '2 hours',deadline=now()-interval '1 hour' WHERE deployment_id=$1`, dep.Id)
@@ -118,7 +123,7 @@ func acknowledge(ctx context.Context, store Databaser, deploymentID, actorID uui
 	return ack, replayed, tx.Commit()
 }
 
-func TestOrdinaryFailedDispatchWithoutRunnerProofDoesNotBlockReplacement(t *testing.T) {
+func TestOrdinaryFailedDispatchBlocksReplacementUntilTransportStop(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	store := dispatchTestStore(t, ctx)
@@ -128,12 +133,21 @@ func TestOrdinaryFailedDispatchWithoutRunnerProofDoesNotBlockReplacement(t *test
 	require.NoError(t, err)
 	unknown, err := DeploymentOutcomeUnreconciled(ctx, tx, dep.Id)
 	require.NoError(t, err)
-	require.True(t, unknown, "the evidence stays honest; only the fence is scoped to plugin dispatches")
+	require.True(t, unknown)
 	require.NoError(t, tx.Rollback())
-	require.NoError(t, replaceHead(ctx, store, params), "ordinary Core behaviour: a terminal failure never blocks the next Deployment")
+	require.ErrorContains(t, replaceHead(ctx, store, params), "unreconciled")
 	_, _, err = acknowledge(ctx, store, dep.Id, uuid.New(), "runner job deleted")
-	_, conflict := IsErrConflict(err)
-	require.True(t, conflict, "ordinary Deployments have nothing to acknowledge")
+	require.ErrorContains(t, err, "dispatch window is open")
+
+	tx, err = store.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	require.NoError(t, RecordRunnerTransportStop(ctx, tx, dep.Id))
+	budget, err := ReadDeploymentDispatchBudget(ctx, tx, dep.Id)
+	require.NoError(t, err)
+	require.True(t, budget.RunnerStoppedAt.Valid)
+	require.False(t, budget.CompletionReceivedAt.Valid, "a stopped Job does not authenticate a Runner result")
+	require.NoError(t, tx.Commit())
+	require.NoError(t, replaceHead(ctx, store, params))
 }
 
 func TestPluginDispatchedUnknownFailureBlocksReplacementAfterLeaseExpiry(t *testing.T) {
@@ -294,15 +308,20 @@ func TestDispatchEvidenceMigrationConservativeRestartAndGuardedDown(t *testing.T
 	require.NoError(t, err)
 	_, err = provider.UpTo(ctx, 31)
 	require.NoError(t, err)
-	first, err := ReadDeploymentDispatchBudget(ctx, db, dep)
-	require.NoError(t, err)
+	readSchema31Budget := func() DeploymentDispatchBudget {
+		var budget DeploymentDispatchBudget
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT deployment_revision, first_attempt_at, deadline, completion_received_at, legacy
+            FROM deployment_dispatch_budgets WHERE deployment_id=$1`, dep).Scan(
+			&budget.Revision, &budget.FirstAttemptAt, &budget.Deadline, &budget.CompletionReceivedAt, &budget.Legacy))
+		return budget
+	}
+	first := readSchema31Budget()
 	require.True(t, first.Legacy)
 	require.True(t, legacyCreated.Equal(first.FirstAttemptAt.Time), "legacy UTC admission must not shift with the migrator session timezone")
 	require.True(t, first.Deadline.Time.Before(time.Now()))
 	_, err = provider.UpTo(ctx, 31)
 	require.NoError(t, err)
-	second, err := ReadDeploymentDispatchBudget(ctx, db, dep)
-	require.NoError(t, err)
+	second := readSchema31Budget()
 	require.Equal(t, first, second)
 	_, err = provider.DownTo(ctx, 30)
 	require.NoError(t, err, "empty new evidence allows schema30 fallback")

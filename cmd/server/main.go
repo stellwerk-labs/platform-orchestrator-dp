@@ -81,6 +81,9 @@ func main() {
 	if err := hconfig.LoadConfigWithoutRetag(cfg); err != nil {
 		zap.L().Fatal("failed to load config", zap.Error(err))
 	}
+	if err := cfg.ValidateVaultMounts(); err != nil {
+		zap.L().Fatal("invalid Vault mount configuration", zap.Error(err))
+	}
 	if cfg.RestoreQuarantine {
 		zap.L().Fatal("restore quarantine prevents startup; reconcile retained history before restarting without RESTORE_QUARANTINE")
 	}

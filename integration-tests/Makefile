@@ -127,7 +127,8 @@ test-refusal-diagnostics-integration:
 	@set -eu; container=""; trap 'if [ -n "$$container" ]; then docker rm -f "$$container" >/dev/null; fi' EXIT INT TERM; \
 	for case in RecoversAfterTenDatabaseFailures RefusesDestructiveRetention; do \
 		container=$$(docker compose run --rm -d --no-deps --service-ports isolated-nats); \
-		docker exec "$$container" sh -c 'timeout 15 sh -c "until wget --spider -q http://localhost:8222/healthz; do sleep 1; done"'; \
+		health=$$(docker port "$$container" 8222/tcp); \
+		timeout 15s sh -c 'until curl --fail --silent --output /dev/null "http://$$1/healthz"; do sleep 1; done' -- "$$health"; \
 		address=$$(docker port "$$container" 4222/tcp); \
 		MODEL_TEST_DB_CONNECTION_STRING="$(shell score-compose resources get-outputs 'postgres.default#platform-orchestrator-dp.postgres' -f 'host=localhost port=$(DATABASE_PORT) dbname={{ .name }} user={{ .username }} password={{ .password }} connect_timeout=5 sslmode=disable')" \
 		OUTCOME_ACK_TEST_NATS_URL="nats://$$address" go test -race -tags=integration ../internal/worker -run "^TestRunnerRefusalsConsumer$${case}$$" -count=1 -timeout=60s; \
@@ -142,7 +143,8 @@ test-pipeline-api-integration:
 	@$(RUN_TESTS) $(MAKE) -C .. test-pipeline-storage TESTARGS="-skip '^TestNativeMixedConsumerRetainsControlsAndPhaseLogs'"
 	@set -eu; container=""; trap 'if [ -n "$$container" ]; then docker rm -f "$$container" >/dev/null; fi' EXIT INT TERM; \
 	container=$$(docker compose run --rm -d --no-deps --service-ports isolated-nats); \
-	docker exec "$$container" sh -c 'timeout 15 sh -c "until wget --spider -q http://localhost:8222/healthz; do sleep 1; done"'; \
+	health=$$(docker port "$$container" 8222/tcp); \
+	timeout 15s sh -c 'until curl --fail --silent --output /dev/null "http://$$1/healthz"; do sleep 1; done' -- "$$health"; \
 	OUTCOME_ACK_TEST_NATS_URL="nats://$$(docker port "$$container" 4222/tcp)" $(RUN_TESTS) $(MAKE) -C .. test-pipeline-storage TESTARGS="-run '^TestNativeMixedConsumerRetainsControlsAndPhaseLogs'"
 
 .PHONY: clean

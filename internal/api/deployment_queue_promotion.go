@@ -213,7 +213,7 @@ func (s *Server) rejectQueuedDeployments(ctx context.Context, logger *zap.Logger
 	if err != nil {
 		return err
 	}
-	logger.Info("rejected queued deployments behind an unreconciled plugin-dispatched Deployment", zap.Int64("count", count))
+	logger.Info("rejected queued deployments behind an unreconciled Deployment", zap.Int64("count", count))
 	return errors.Wrap(tx.Commit(), "failed to commit queue rejection")
 }
 

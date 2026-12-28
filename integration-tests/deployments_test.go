@@ -1957,7 +1957,7 @@ func Test_CreateDeployment_with_long_poll_fail_job_stuck(t *testing.T) {
 		res, err := dpClient.WaitForDeploymentCompleteWithResponse(t.Context(), dep.OrgId, dep.Id, &serverclient.WaitForDeploymentCompleteParams{})
 		if assert.NoError(t, err) && assert.Equal(c, http.StatusOK, res.StatusCode()) {
 			assert.Equal(c, "failed", res.JSON200.Status)
-			assert.Contains(c, res.JSON200.StatusMessage, "error looking up service account platform-orchestrator-runner/not-existing: serviceaccount \"not-existing\" not found")
+			assert.Equal(c, "runner stopped unexpectedly", res.JSON200.StatusMessage)
 		}
 	}, 2*time.Minute, 2*time.Second, "deployment %s not completed after 2 mins: %s", dep.Id, dep.StatusMessage)
 }

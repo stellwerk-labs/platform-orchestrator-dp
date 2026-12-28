@@ -5,9 +5,10 @@ package vault
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	vaultapi "github.com/hashicorp/vault/api"
-	pkgerrors "github.com/pkg/errors"
+	"github.com/stellwerk-labs/golib/hvaultapi"
 	"go.uber.org/zap"
 )
 
@@ -25,7 +26,7 @@ func (e requestError) Unwrap() error        { return e.error }
 func (e requestError) Is(target error) bool { return target == ErrRequestFailed }
 
 func requestFailed(err error, format string, args ...any) error {
-	return pkgerrors.Wrapf(requestError{err}, format, args...)
+	return requestError{hvaultapi.RequestError(fmt.Sprintf(format, args...), err)}
 }
 
 type VaultClientInterface interface {

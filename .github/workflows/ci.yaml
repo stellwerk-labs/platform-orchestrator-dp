@@ -19,6 +19,7 @@ on:
   push:
     branches:
       - main
+      - "qa/**"
   pull_request:
 
 permissions:
@@ -581,7 +582,10 @@ jobs:
         shell: bash
         run: |
           for image_variable in CP_IMAGE IAM_IMAGE RUNNER_IMAGE; do
-            if [[ ! "${!image_variable}" =~ @sha256:[0-9a-f]{64}$ ]]; then
+            service=${image_variable%_IMAGE}
+            service=${service,,}
+            ref="^ghcr\.io/(stellwerk-labs/platform-orchestrator-${service}|jayonthenet/platform-orchestrator-${service}-enterprise)@sha256:[0-9a-f]{64}$"
+            if [[ ! "${!image_variable}" =~ $ref ]]; then
               echo "::error::Set CORE_${image_variable%_IMAGE}_INTEGRATION_IMAGE to the compatible image digest recorded in the OSS release manifest. Pre-module-management fallback images are not valid."
               exit 1
             fi
@@ -613,7 +617,7 @@ jobs:
         uses: score-spec/setup-score@888a7deafd396c3f3f05e00d2d9b0ab225799ac0 # v3.2.4
         with:
           file: score-compose
-          version: 0.17.0
+          version: 0.52.0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Helm
@@ -892,6 +896,23 @@ jobs:
           set -euo pipefail
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           docker buildx imagetools inspect "ghcr.io/stellwerk-labs/platform-orchestrator-dp@${IMAGE_DIGEST}"
+
+      - name: Record verified publisher image identity
+        if: steps.release.outputs.version != ''
+        env:
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          jq -n --arg digest "$IMAGE_DIGEST" --arg version "$RELEASE_VERSION"             --arg source "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT"             '{digest:$digest,version:$version,source:$source,run:$run,attempt:$attempt}' > "$RUNNER_TEMP/verified-image.json"
+
+      - name: Retain verified publisher image identity
+        if: steps.release.outputs.version != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: verified-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-image.json
+          if-no-files-found: error
 
       - name: Publish verified stable release
         if: steps.release.outputs.version != ''

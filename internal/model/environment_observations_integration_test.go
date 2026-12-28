@@ -699,8 +699,12 @@ func TestObservationRejectsOlderUnknownOrdinaryOwnerBehindNewerSuccess(t *testin
 	require.NoError(t, err)
 	_, err = f.store.UpdateDeploymentStatusAndOutputs(f.ctx, nil, older.Id, UpdateDeploymentStatusAndOutputsParams{Status: DeploymentStatusFailed})
 	require.NoError(t, err)
+	// Reproduce a legacy ordinary failure that permitted a replacement before
+	// durable dispatch evidence was available, while retaining its slot.
+	_, err = f.store.(*databaser).ExecContext(f.ctx, `UPDATE deployment_dispatch_budgets SET legacy=true WHERE deployment_id=$1`, older.Id)
+	require.NoError(t, err)
 	newer, err := f.create(t, DeploymentModeDeploy, nil)
-	require.NoError(t, err, "existing ordinary replacement policy remains unchanged")
+	require.NoError(t, err, "historical admission behavior is preserved")
 	_, err = f.store.UpdateDeploymentStatusAndOutputs(f.ctx, nil, newer.Id, UpdateDeploymentStatusAndOutputsParams{Status: DeploymentStatusSucceeded, RunnerCompletionProven: true})
 	require.NoError(t, err)
 	actor := uuid.New()

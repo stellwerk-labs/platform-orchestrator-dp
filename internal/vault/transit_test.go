@@ -70,7 +70,7 @@ func TestReadKey(t *testing.T) {
 			Name:            "should return error on bad vault response JSON",
 			VaultStatusCode: http.StatusOK,
 			VaultResponse:   `{ not a valid JSON }`,
-			Expected:        errors.New("invalid character 'n' looking for beginning of object key string"),
+			Expected:        errors.New("failed to read Vault secret"),
 		},
 		{
 			Name:            "should return error on unexpected HTTP status code",
