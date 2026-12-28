@@ -34,7 +34,7 @@ func (s *Server) InternalAcknowledgeDeploymentOutcome(ctx context.Context, reque
 		return nil, authErr
 	}
 	if uid == userid.InternalSystemUuid || organizationTokenUsed(ctx) {
-		return nil, &herrors.PlatformOrchestratorError{StatusCode: http.StatusForbidden, Code: "HTTP-403", Message: "acknowledging a Deployment outcome requires an attributable user"}
+		return nil, herrors.NewWithStatus(http.StatusForbidden, "acknowledging a Deployment outcome requires an attributable user", nil)
 	}
 	reason := ""
 	if request.Body != nil {

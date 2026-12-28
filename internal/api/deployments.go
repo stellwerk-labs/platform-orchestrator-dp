@@ -541,7 +541,7 @@ func deploymentAdmissionDeniedResponse(statusCode int) (CreateDeploymentResponse
 	case http.StatusBadRequest:
 		return CreateDeployment400JSONResponse{N400BadRequestJSONResponse: Generate400Response("Core rejected the Deployment admission request")}, nil
 	case http.StatusForbidden:
-		return nil, &herrors.PlatformOrchestratorError{StatusCode: http.StatusForbidden, Code: "HTTP-403", Message: "Core denied Deployment admission"}
+		return nil, herrors.NewWithStatus(http.StatusForbidden, "Core denied Deployment admission", nil)
 	default:
 		// This operation's existing contract presents scoped absence and state races as conflicts.
 		return CreateDeployment409JSONResponse{N409ConflictJSONResponse: Generate409Response("Deployment admission conflicts with the current Environment state")}, nil

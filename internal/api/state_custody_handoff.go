@@ -176,7 +176,7 @@ func (s *Server) handoffActor(ctx context.Context, org string) (uuid.UUID, error
 		return uuid.Nil, authErr
 	}
 	if actor == userid.InternalSystemUuid || organizationTokenUsed(ctx) {
-		return uuid.Nil, &herrors.PlatformOrchestratorError{StatusCode: http.StatusForbidden, Code: "HTTP-403", Message: "handing over an Environment requires an attributable user"}
+		return uuid.Nil, herrors.NewWithStatus(http.StatusForbidden, "handing over an Environment requires an attributable user", nil)
 	}
 	return actor, s.checkOrgAuthorization(ctx, actor, org, PermissionRunnerWrite)
 }
