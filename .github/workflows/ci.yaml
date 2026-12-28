@@ -125,6 +125,7 @@ jobs:
         uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4.0.0
 
       - name: Setup Docker Buildx
+        id: artifact-builder
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.0.0
         with:
           version: v0.38.0
@@ -151,6 +152,7 @@ jobs:
         id: image
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.0.0
         with:
+          builder: ${{ steps.artifact-builder.outputs.name }}
           context: .
           platforms: linux/amd64,linux/arm64
           push: false
@@ -166,10 +168,21 @@ jobs:
             org.opencontainers.image.version=${{ inputs.candidate_tag }}
             org.opencontainers.image.revision=${{ inputs.candidate_sha }}
 
+      - name: Reclaim the first build cache before the independent rebuild
+        env:
+          ARTIFACT_BUILDER: ${{ steps.artifact-builder.outputs.name }}
+        run: |
+          set -euo pipefail
+          test -n "$ARTIFACT_BUILDER"
+          df -h "$RUNNER_TEMP"
+          docker buildx prune --builder "$ARTIFACT_BUILDER" --all --force
+          df -h "$RUNNER_TEMP"
+
       - name: Rebuild platform payloads without instruction cache
         id: image-repro
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.0.0
         with:
+          builder: ${{ steps.artifact-builder.outputs.name }}
           context: .
           platforms: linux/amd64,linux/arm64
           push: false
@@ -317,6 +330,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Buildx
+        id: artifact-builder
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.0.0
         with:
           version: v0.38.0
@@ -343,6 +357,7 @@ jobs:
         id: image
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.0.0
         with:
+          builder: ${{ steps.artifact-builder.outputs.name }}
           context: .
           target: final
           platforms: linux/amd64
@@ -358,10 +373,21 @@ jobs:
             org.opencontainers.image.revision=${{ inputs.candidate_sha }}
             org.opencontainers.image.description=CI dependency seed; not a qualified release
 
+      - name: Reclaim the first build cache before the independent rebuild
+        env:
+          ARTIFACT_BUILDER: ${{ steps.artifact-builder.outputs.name }}
+        run: |
+          set -euo pipefail
+          test -n "$ARTIFACT_BUILDER"
+          df -h "$RUNNER_TEMP"
+          docker buildx prune --builder "$ARTIFACT_BUILDER" --all --force
+          df -h "$RUNNER_TEMP"
+
       - name: Rebuild platform payloads without instruction cache
         id: image-repro
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.0.0
         with:
+          builder: ${{ steps.artifact-builder.outputs.name }}
           context: .
           target: final
           platforms: linux/amd64
@@ -739,6 +765,7 @@ jobs:
         uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4.0.0
 
       - name: Setup Docker Buildx
+        id: artifact-builder
         if: steps.release.outputs.version != ''
         uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.0.0
         with:
@@ -769,6 +796,7 @@ jobs:
         id: image
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.0.0
         with:
+          builder: ${{ steps.artifact-builder.outputs.name }}
           context: .
           platforms: linux/amd64,linux/arm64
           push: false
@@ -786,11 +814,23 @@ jobs:
             org.opencontainers.image.version=${{ steps.release.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
 
+      - name: Reclaim the first build cache before the independent rebuild
+        if: steps.release.outputs.version != ''
+        env:
+          ARTIFACT_BUILDER: ${{ steps.artifact-builder.outputs.name }}
+        run: |
+          set -euo pipefail
+          test -n "$ARTIFACT_BUILDER"
+          df -h "$RUNNER_TEMP"
+          docker buildx prune --builder "$ARTIFACT_BUILDER" --all --force
+          df -h "$RUNNER_TEMP"
+
       - name: Rebuild platform payloads without instruction cache
         if: steps.release.outputs.version != ''
         id: image-repro
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.0.0
         with:
+          builder: ${{ steps.artifact-builder.outputs.name }}
           context: .
           platforms: linux/amd64,linux/arm64
           push: false
