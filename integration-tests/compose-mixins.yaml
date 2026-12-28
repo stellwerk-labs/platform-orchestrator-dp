@@ -18,8 +18,10 @@ services:
   isolated-nats:
     profiles: ["tests"]
     image: nats:2.15.4-scratch@sha256:0991889c3f87631b510ecdf0cd0a93cc119bd4107c07f992419a1bd9349c6f7f
-    command: ["--jetstream", "--http_port", "8222"]
+    command: ["--config", "/etc/nats/isolated.conf", "--http_port", "8222"]
     ports: ["127.0.0.1::4222", "127.0.0.1::8222"]
+    volumes:
+      - ./isolated-nats.conf:/etc/nats/isolated.conf:ro
   platform-orchestrator-cp-platform-orchestrator-cp:
     environment:
       LOG_LEVEL: debug
