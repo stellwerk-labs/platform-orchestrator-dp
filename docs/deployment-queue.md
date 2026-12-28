@@ -60,7 +60,7 @@ A cancelled, expired or rejected item records why in `reason_code` and
 | `reason_code` | `reason_deployment_id` |
 |---|---|
 | `previous_deployment_failed` | the failed Deployment the item waited for |
-| `outcome_unreconciled` | the failed plugin-dispatched Deployment that fences the Environment |
+| `outcome_unreconciled` | the failed Deployment that fences the Environment |
 | `deployment_base_changed` | the Environment's current Deployment, which replaced the expected base (absent when the Environment has none) |
 | any other | absent |
 
@@ -83,7 +83,7 @@ became.
    request was created at once, that Deployment's own idempotent replay
    answers, also while it still runs and keeps the Environment busy.
 3. A deleting Environment answers 409 `environment_deleting`. An Environment
-   fenced by an unreconciled plugin-dispatched Deployment answers 409
+   fenced by an unreconciled Runner dispatch answers 409
    `outcome_unreconciled`.
 4. If the Environment is busy (lease, an executing Deployment including a plan
    run, or waiting items), the request is enqueued without contacting Core.
@@ -180,8 +180,7 @@ promoter never jumps to the next item. Inside the claim:
 
 1. An expired head is settled `expired` and the next item is tried.
 2. If the Environment is busy, nothing happens; the event that frees it
-   triggers promotion again. If it is fenced by an unreconciled
-   plugin-dispatched Deployment, every waiting item is rejected
+   triggers promotion again. If it is fenced by an unreconciled Runner dispatch, every waiting item is rejected
    (`outcome_unreconciled`).
 3. A `halt_on_failure` head whose predecessor failed is settled `rejected` with
    `previous_deployment_failed` and the next item is tried at once, without
@@ -229,7 +228,7 @@ ended yet when the item was enqueued:
 | Several Deployments ran while the item waited | only the last counts: a later success supersedes an earlier failure, a later failure halts |
 | Items ahead were cancelled, expired or rejected | they never became Deployments and are not predecessors; the item looks past them |
 | Predecessor force-failed by an operator | it is `failed` and counts as a failure (Deployments have no cancelled state) |
-| Predecessor is a failed plugin-dispatched Deployment with an unreconciled outcome | the fence wins: every waiting item is rejected `outcome_unreconciled`, as before |
+| Predecessor is a failed Deployment with an unreconciled Runner outcome | the fence wins: every waiting item is rejected `outcome_unreconciled`, as before |
 
 Plan runs never count, neither as predecessor nor as "ran while waiting". One
 failure halts every waiting item with the flag, because none of them can be
@@ -290,14 +289,14 @@ while an ordinary admission is unresolved. A plugin that receives
 dispatch; until then Core keeps refusing the queue head's admission, which the
 queue treats as transient.
 
-An Environment fenced by a failed plugin-dispatched Deployment with an
-unreconciled outcome accepts no new item (409 `outcome_unreconciled`). Items
+An Environment fenced by an unreconciled Runner dispatch accepts no new item
+(409 `outcome_unreconciled`). Items
 that waited when the fence appeared are rejected by the next promotion, and at
 the latest by `acknowledge-outcome`, which rejects them in its own transaction.
 Acknowledging therefore never starts queued work: an operator incident is not
 followed by an automatic burst of Deployments. New requests work normally
-afterwards. The fence never applies to Core-only installations. Clients read
-it as `environment_fence` on the Environment's `last-deployments` item (see
+afterwards. This also applies to ordinary Core Deployments when their Runner
+may still be active. Clients read the fence as `environment_fence` on the Environment's `last-deployments` item (see
 `runner-dispatch-recovery.md`).
 
 ## Deletion and destroy

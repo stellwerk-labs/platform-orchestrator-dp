@@ -64,7 +64,8 @@ func TestLastDeploymentsReportTheFenceOfExactlyTheFencedEnvironment(t *testing.T
 					items := list(t, inTx, stateChangeOnly, perPage)
 					require.Len(t, items, 3)
 					require.Equal(t, []uuid.UUID{ordinary.Id, fenced.Id, proven.Id}, []uuid.UUID{items[0].Id, items[1].Id, items[2].Id})
-					require.False(t, items[0].EnvironmentFence.IsSet(), "an ordinary Core failure never fences")
+					require.True(t, items[0].EnvironmentFence.IsSet(), "the unresolved ordinary dispatch fences its own Environment")
+					require.Equal(t, ordinary.Id, items[0].EnvironmentFence.Must().DeploymentID)
 					require.False(t, items[2].EnvironmentFence.IsSet(), "Runner stop proof lifts the fence")
 					require.True(t, items[1].EnvironmentFence.IsSet())
 					fence := items[1].EnvironmentFence.Must()
@@ -83,6 +84,10 @@ func TestLastDeploymentsReportTheFenceOfExactlyTheFencedEnvironment(t *testing.T
 	require.True(t, list(t, false, true, 10)[1].EnvironmentFence.IsSet(), "a closed dispatch window alone lifts nothing")
 	_, _, err = acknowledge(ctx, store, fenced.Id, uuid.New(), "runner job deleted from the cluster")
 	require.NoError(t, err)
+	// Clearing the plugin fence must not clear a different Environment's
+	// ordinary fence. Its own observed termination clears it independently.
+	require.True(t, list(t, false, true, 10)[0].EnvironmentFence.IsSet())
+	require.NoError(t, RecordRunnerTransportStop(ctx, db, ordinary.Id))
 	for _, stateChangeOnly := range []bool{false, true} {
 		for _, item := range list(t, false, stateChangeOnly, 10) {
 			require.False(t, item.EnvironmentFence.IsSet(), "%s/%s: the acknowledgement lifts the fence", item.ProjectId, item.EnvId)

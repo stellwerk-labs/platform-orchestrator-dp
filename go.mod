@@ -20,7 +20,7 @@ require (
 	github.com/googleapis/gax-go/v2 v2.20.0
 	github.com/hashicorp/hcl/v2 v2.24.0
 	github.com/hashicorp/vault/api v1.23.0
-	github.com/labstack/echo/v4 v4.16.3
+	github.com/labstack/echo/v4 v4.16.6
 	github.com/lib/pq v1.12.3
 	github.com/nats-io/nats.go v1.52.0
 	github.com/oapi-codegen/nullable v1.2.0
@@ -37,7 +37,7 @@ require (
 	github.com/stellwerk-labs/golib/hretrier v1.0.0
 	github.com/stellwerk-labs/golib/hstandardoutbox v1.1.1
 	github.com/stellwerk-labs/golib/htelemetry v1.1.2-0.20261123084530-ff4e1d13b358
-	github.com/stellwerk-labs/golib/hvaultapi v1.0.0
+	github.com/stellwerk-labs/golib/hvaultapi v1.2.0
 	github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3 v3.0.0-20261206204849-864e97ecad59
 	github.com/stellwerk-labs/platform-orchestrator-dp/shared/v3 v3.0.0-20261123085950-e31b51422403
 	github.com/stellwerk-labs/platform-orchestrator-graph v1.0.0
@@ -52,9 +52,9 @@ require (
 	golang.org/x/oauth2 v0.36.0
 	golang.org/x/sync v0.25.0
 	google.golang.org/api v0.273.1
-	k8s.io/api v0.35.2
-	k8s.io/apimachinery v0.35.2
-	k8s.io/client-go v0.35.2
+	k8s.io/api v0.35.12
+	k8s.io/apimachinery v0.35.12
+	k8s.io/client-go v0.35.12
 )
 
 require (
@@ -240,7 +240,7 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20260803160001-6ac0973c030d // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260803160001-6ac0973c030d // indirect
 	google.golang.org/grpc v1.83.2 // indirect
-	google.golang.org/protobuf v1.36.11 // indirect
+	google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af // indirect
 	gopkg.in/DataDog/dd-trace-go.v1 v1.74.8 // indirect
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect

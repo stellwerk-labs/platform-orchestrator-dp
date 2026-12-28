@@ -1,4 +1,4 @@
-# Runner dispatch and completion recovery (schema 32)
+# Runner dispatch and completion recovery
 
 The one-hour execution budget starts at the first durable dispatch attempt,
 after the Runner bundle is prepared and before `Runner.Start` can have an
@@ -6,7 +6,19 @@ external effect. Time spent awaiting bundle construction does not consume a
 new Deployment's execution budget. The timestamp is committed before dispatch;
 restarts, broker redelivery and retries never refresh it. Remote command expiry
 is capped at that same deadline. An expired or unknown budget cannot start a
-Runner. Admission time remains unchanged historical evidence.
+Runner. Data Plane records the Control Plane Runner registration UUID and
+configuration timestamp with the first dispatch. Redelivery can use that same
+configuration inside its original window. A later Runner edit or recreation
+prevents Data Plane from relaunching the attempt or inferring its stop from the
+new configuration. For existing attempts without a recorded configuration, an
+authenticated result or audited operator acknowledgement reconciles the
+outcome. Finish current work before editing its Runner. Data Plane enqueues
+the status check before starting the Runner. A
+Kubernetes Job created with a dispatch budget receives an `activeDeadlineSeconds`
+limit. When a Job exceeds the Pod scheduling timeout, Data Plane requests early
+termination through `patch` on `batch/jobs` in the Runner namespace. Existing
+credentials without that permission keep the original deadline. Admission time
+remains unchanged historical evidence.
 
 Migration 31 adds dispatch budgets and late Runner-result evidence. Existing
 Deployments have no reliable first-dispatch timestamp, so their budget is
@@ -15,10 +27,25 @@ The migration does not change their status, history, resources or outputs.
 
 ## Timeout is not proof that the Runner stopped
 
-A possibly dispatched failed Deployment without authoritative completion is
-unreconciled. Operator force-fail and Runner error messages do not prove
-completion. A failure before any recorded dispatch is distinguishable from a
-potentially started attempt.
+The status worker retries temporary credential and transport errors at 30-second
+intervals, including after the dispatch deadline. The consumer allows 2,882
+deliveries, about 24 hours at that cadence. Standard event-stream retention is
+30 days, subject to its storage cap. It waits for the Runner result
+or a terminal observation from the Runner backend. A Job disappearing, a Pod
+waiting to schedule and an expired deadline do not confirm stop. Kubernetes Job
+termination with no remaining non-terminal matching Pods, or an ECS task
+observed stopped from the same configuration, releases Runner capacity.
+Kubernetes backend verification requires `list` on Pods in the Runner namespace. Migration
+61 records transport stop separately from the authenticated Runner result.
+
+An operator force-fail or a Runner error message can record failure while the
+outcome is still unreconciled. A failure before any recorded dispatch does not
+fence the Environment. When the status worker cannot observe stop (for example,
+a Runner site was disconnected beyond the reconciling window), confirm that the
+underlying Job or task actually stopped before recording an acknowledgement. A
+missing Job or Task does not prove that its processes have stopped. Avoid
+orphaning a Job's Pods when stopping it outside the Data Plane. The queue cancel
+endpoint only cancels a waiting request.
 
 Current authenticated HTTP results retain completion proof transactionally.
 NATS deployment results use their exact organization/Runner/Deployment inbox
@@ -28,14 +55,12 @@ not recovered by the NATS evidence path below.
 
 ## Which Deployments fence their Environment
 
-Only a failed **plugin-dispatched** Deployment with an unreconciled outcome
-blocks its Environment. Plugin-dispatched means it was admitted through a
-plugin operation receipt on the external-deployment API. While such a
-Deployment is the Environment head, every new Deployment of that Environment
-is rejected with the conflict code `outcome_unreconciled`, even after its lease
-expired, and requests waiting in the Environment's deployment queue are
-rejected as well (see `deployment-queue.md`).
-External status inspection returns HTTP 409 `outcome_unreconciled` for it.
+A failed Deployment at the Environment head blocks replacement if its recorded
+Runner attempt may still be active. A plugin dispatch admitted through an
+external-operation receipt and a retained apply also require the authenticated
+result or an audited acknowledgement to clear the fence. Requests receive HTTP
+409 `outcome_unreconciled`, even after the initial lease expires. Waiting queue
+items are handled by the same fence check (see `deployment-queue.md`).
 
 Clients see the fence before they are refused. `GET /orgs/{orgId}/last-deployments`
 (with or without `state_change_only`) adds `environment_fence` to the item of a
@@ -53,13 +78,13 @@ fenced Environment and omits it otherwise:
 
 The field is computed by the same check that refuses new Deployments, so it
 disappears exactly when they are accepted again: after an acknowledgement (see
-below) or a genuine late completion. `remedy_available_at` is absent when no
-dispatch window was recorded; before it, `acknowledge-outcome` answers 409.
+below), a genuine late completion or, for ordinary Deployments, confirmed
+transport stop. `remedy_available_at` is absent when no dispatch window was
+recorded; before it, `acknowledge-outcome` answers 409.
 
-Ordinary Core Deployments keep their existing behaviour: a failed Deployment,
-with or without Runner stop proof, never blocks the next Deployment of its
-Environment. This includes legacy failures backfilled by migration 31, so an
-upgraded installation stays deployable without data changes.
+Historical ordinary Core failures backfilled by migration 31 keep their existing
+admission behavior. A surviving reservation still counts against Runner capacity
+until a result or stop proof releases it.
 
 ## Genuine late completion
 
@@ -96,10 +121,10 @@ From: <acting user id>
   (organization scope as fallback). The system user and organization tokens
   are rejected because the actor is the audit record.
 - A reason of 1 to 1000 characters is mandatory.
-- Only the current Environment head is accepted, and only if it is a terminal
-  failed plugin-dispatched Deployment without stop evidence whose Runner
-  dispatch window (`deadline` of its dispatch budget) has closed. Anything
-  else returns 409 and records nothing.
+- The Deployment must be terminal and failed, with an active Environment
+  fence or retained Runner ownership. An acknowledgement with a recorded
+  dispatch deadline is accepted after that deadline. Verify the Runner and
+  any pending remote command have stopped first.
 - The first request returns 201. Repeating the identical request (same actor
   and reason) returns 200 with `replayed: true`; any other request for the same
   Deployment returns 409. Exactly one record per Deployment exists.

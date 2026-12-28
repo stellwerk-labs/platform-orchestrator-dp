@@ -227,7 +227,7 @@ func TestObservationRemediationUsesOneRunnerForDefaultAndExplicitPipeline(t *tes
 			unavailableConfig.Address = unavailable.URL
 			unavailableVault, err := vaultapi.NewClient(unavailableConfig)
 			require.NoError(t, err)
-			adapter.Materials.Vault = vault.NewVaultClient(unavailableVault, zap.NewNop())
+			adapter.Materials.Vault = vault.NewVaultClient(unavailableVault, "secret", "transit", zap.NewNop())
 			replay := f.forward(t, f.body)
 			require.Equal(t, http.StatusOK, replay.Code, replay.Body.String())
 			require.Equal(t, response.Body.String(), replay.Body.String())

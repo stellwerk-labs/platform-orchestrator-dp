@@ -70,7 +70,7 @@ func TestReadKey(t *testing.T) {
 			Name:            "should return error on bad vault response JSON",
 			VaultStatusCode: http.StatusOK,
 			VaultResponse:   `{ not a valid JSON }`,
-			Expected:        errors.New("invalid character 'n' looking for beginning of object key string"),
+			Expected:        errors.New("failed to read Vault secret"),
 		},
 		{
 			Name:            "should return error on unexpected HTTP status code",
@@ -85,7 +85,7 @@ func TestReadKey(t *testing.T) {
 				http.HandlerFunc(
 					func(w http.ResponseWriter, r *http.Request) {
 						switch r.URL.Path {
-						case "/v1/transit/keys/" + testTransitKey:
+						case "/v1/team/transit/keys/" + testTransitKey:
 							if r.Method != http.MethodGet {
 								w.WriteHeader(http.StatusMethodNotAllowed)
 								return
@@ -136,7 +136,7 @@ func TestCreateKey(t *testing.T) {
 		{
 			Name:            "should return error on unexpected HTTP status code",
 			VaultStatusCode: http.StatusBadRequest,
-			ExpectedErr:     "failed to create Vault key: `transit/keys/test-key`",
+			ExpectedErr:     "failed to create Vault key: `team/transit/keys/test-key`",
 		},
 	}
 
@@ -146,7 +146,7 @@ func TestCreateKey(t *testing.T) {
 				http.HandlerFunc(
 					func(w http.ResponseWriter, r *http.Request) {
 						switch r.URL.Path {
-						case "/v1/transit/keys/" + testTransitKey:
+						case "/v1/team/transit/keys/" + testTransitKey:
 							if r.Method != http.MethodPut {
 								w.WriteHeader(http.StatusMethodNotAllowed)
 								return
@@ -194,19 +194,19 @@ func TestTransitEnvelopeEncryption(t *testing.T) {
 		assert.Equal(t, vaultToken, r.Header.Get("X-Vault-Token"))
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/v1/transit/keys/" + testTransitKey:
+		case "/v1/team/transit/keys/" + testTransitKey:
 			assert.Equal(t, http.MethodPut, r.Method)
 			var request map[string]interface{}
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&request))
 			assert.Equal(t, map[string]interface{}{"type": AES256GCM96, "auto_rotate_period": "720h"}, request)
 			_, _ = w.Write([]byte(`{"data":{}}`))
-		case "/v1/transit/encrypt/" + testTransitKey:
+		case "/v1/team/transit/encrypt/" + testTransitKey:
 			assert.Equal(t, http.MethodPut, r.Method)
 			var request map[string]string
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&request))
 			assert.Equal(t, "YWdlLXNlY3JldC1rZXk=", request["plaintext"])
 			_, _ = w.Write([]byte(`{"data":{"ciphertext":"vault:v1:ciphertext"}}`))
-		case "/v1/transit/decrypt/" + testTransitKey:
+		case "/v1/team/transit/decrypt/" + testTransitKey:
 			assert.Equal(t, http.MethodPut, r.Method)
 			var request map[string]string
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&request))
@@ -251,7 +251,7 @@ func TestSignData(t *testing.T) {
 		{
 			Name:            "should return error on unexpected HTTP status code",
 			VaultStatusCode: http.StatusBadRequest,
-			Expected:        errors.New("failed to sign data with Vault key: `transit/sign/test-key`"),
+			Expected:        errors.New("failed to sign data with Vault key: `team/transit/sign/test-key`"),
 		},
 	}
 
@@ -261,7 +261,7 @@ func TestSignData(t *testing.T) {
 				http.HandlerFunc(
 					func(w http.ResponseWriter, r *http.Request) {
 						switch r.URL.Path {
-						case "/v1/transit/sign/" + testTransitKey:
+						case "/v1/team/transit/sign/" + testTransitKey:
 							if r.Method != http.MethodPut {
 								w.WriteHeader(http.StatusMethodNotAllowed)
 								return
@@ -297,7 +297,8 @@ func TestSignData(t *testing.T) {
 
 			if expErr, ok := tt.Expected.(error); ok {
 				// On Error
-				assert.ErrorContains(t, err, expErr.Error())
+				require.ErrorContains(t, err, expErr.Error())
+				require.ErrorIs(t, err, ErrRequestFailed)
 			} else if expRes, ok := tt.Expected.(map[string]interface{}); ok {
 				// On Success
 				require.NoError(t, err)
@@ -339,7 +340,7 @@ func TestVerifySignature(t *testing.T) {
 		{
 			Name:            "should return error on unexpected HTTP status code",
 			VaultStatusCode: http.StatusBadRequest,
-			Expected:        errors.New("failed to verify data with Vault key: `transit/verify/test-key`"),
+			Expected:        errors.New("failed to verify data with Vault key: `team/transit/verify/test-key`"),
 		},
 	}
 
@@ -349,7 +350,7 @@ func TestVerifySignature(t *testing.T) {
 				http.HandlerFunc(
 					func(w http.ResponseWriter, r *http.Request) {
 						switch r.URL.Path {
-						case "/v1/transit/verify/" + testTransitKey:
+						case "/v1/team/transit/verify/" + testTransitKey:
 							if r.Method != http.MethodPut {
 								w.WriteHeader(http.StatusMethodNotAllowed)
 								return

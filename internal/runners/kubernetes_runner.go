@@ -129,6 +129,10 @@ func (k *KubernetesRunner) CheckStatus(ctx context.Context) (*RunnerStatus, erro
 		return nil, errors.Wrap(err, "failed to check job status")
 	}
 
+	if condition := kubernetes.TerminalJobCondition(jobStatus); condition != nil {
+		return &RunnerStatus{IsCompleted: true, StopConfirmed: true, IsStuck: condition.Reason == "DeadlineExceeded"}, nil
+	}
+
 	jobStartDate := ref.DerefOr(jobStatus.StartTime, v1.NewTime(runnerDispatchStart(k.deploymentSummary)))
 	if jobStatus.Failed > 0 || jobStatus.Succeeded > 0 {
 		return &RunnerStatus{
@@ -193,6 +197,9 @@ func (k *KubernetesRunner) CheckStatus(ctx context.Context) (*RunnerStatus, erro
 			}
 			if message == "" {
 				message = "runner Pod has not started within the configured scheduling timeout"
+			}
+			if err := k8sClient.ExpireJob(ctx, jobCfg.Namespace, k.deploymentSummary.Id.String()); err != nil {
+				k.logger.Warn("could not expire unscheduled Runner Job; waiting for its configured deadline")
 			}
 
 			return &RunnerStatus{

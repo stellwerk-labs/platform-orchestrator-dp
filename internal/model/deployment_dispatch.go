@@ -19,11 +19,13 @@ func LockEnvironmentMutation(ctx context.Context, tx Tx, environmentID uuid.UUID
 }
 
 type DeploymentDispatchBudget struct {
-	Revision             int
-	FirstAttemptAt       sql.NullTime
-	Deadline             sql.NullTime
-	CompletionReceivedAt sql.NullTime
-	Legacy               bool
+	Revision                   int
+	FirstAttemptAt             sql.NullTime
+	Deadline                   sql.NullTime
+	CompletionReceivedAt       sql.NullTime
+	RunnerStoppedAt            sql.NullTime
+	RunnerConfigurationVersion sql.NullString
+	Legacy                     bool
 }
 
 func (d *databaser) BeginDeploymentDispatch(ctx context.Context, dep *DeploymentSummary) (time.Time, error) {
@@ -36,14 +38,15 @@ func (d *databaser) GetDeploymentDispatchBudget(ctx context.Context, optionalTx 
 
 func ReadDeploymentDispatchBudget(ctx context.Context, tx Tx, deploymentID uuid.UUID) (DeploymentDispatchBudget, error) {
 	var out DeploymentDispatchBudget
-	err := tx.QueryRowContext(ctx, `SELECT deployment_revision, first_attempt_at, deadline, completion_received_at, legacy
+	err := tx.QueryRowContext(ctx, `SELECT deployment_revision, first_attempt_at, deadline, completion_received_at, runner_stopped_at, runner_configuration_version, legacy
         FROM deployment_dispatch_budgets WHERE deployment_id=$1`, deploymentID).Scan(
-		&out.Revision, &out.FirstAttemptAt, &out.Deadline, &out.CompletionReceivedAt, &out.Legacy)
+		&out.Revision, &out.FirstAttemptAt, &out.Deadline, &out.CompletionReceivedAt, &out.RunnerStoppedAt, &out.RunnerConfigurationVersion, &out.Legacy)
 	return out, err
 }
 
-// BeginDeploymentDispatch commits the immutable budget before a Runner can
-// receive any command. A retry can consume remaining time, never reset it.
+// BeginDeploymentDispatch binds the Runner configuration before sending any
+// work. A retry can reuse the same version and remaining window, never a new
+// target or execution budget.
 func BeginDeploymentDispatch(ctx context.Context, db Databaser, dep *DeploymentSummary) (time.Time, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -61,32 +64,35 @@ func BeginDeploymentDispatch(ctx context.Context, db Databaser, dep *DeploymentS
 	if revision != dep.Revision || status != string(DeploymentStatusExecuting) {
 		return time.Time{}, NewErrConflict("deployment changed before Runner dispatch")
 	}
-	// A retained apply can never be launched twice when start acknowledgement is
-	// lost. A pre-start crash also requires reconciliation, conservatively.
-	if dep.RetainedPlan != nil && !dep.RetainedPlan.Export {
-		budget, err := ReadDeploymentDispatchBudget(ctx, tx, dep.Id)
-		if err != nil {
-			return time.Time{}, err
-		}
-		if budget.FirstAttemptAt.Valid {
-			return time.Time{}, NewErrConflict("retained apply dispatch outcome is unresolved")
-		}
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE deployment_dispatch_budgets SET first_attempt_at=now(), deadline=now()+interval '1 hour'
-        WHERE deployment_id=$1 AND deployment_revision=$2 AND first_attempt_at IS NULL AND NOT legacy`, dep.Id, dep.Revision); err != nil {
-		return time.Time{}, err
-	}
 	budget, err := ReadDeploymentDispatchBudget(ctx, tx, dep.Id)
 	if err != nil {
 		return time.Time{}, err
 	}
-	if budget.Revision != dep.Revision || !budget.Deadline.Valid || !time.Now().Before(budget.Deadline.Time) {
-		return time.Time{}, NewErrConflict("Runner dispatch budget is exhausted or unknown")
+	if budget.Revision != dep.Revision {
+		return time.Time{}, NewErrConflict("Runner dispatch budget revision changed")
+	}
+	var deadline time.Time
+	if budget.FirstAttemptAt.Valid {
+		if dep.RetainedPlan != nil && !dep.RetainedPlan.Export {
+			return time.Time{}, NewErrConflict("retained apply dispatch outcome is unresolved")
+		}
+		if !budget.RunnerConfigurationVersion.Valid || budget.RunnerConfigurationVersion.String != dep.DispatchRunnerVersion {
+			return time.Time{}, NewErrConflict("Runner configuration changed or was not recorded at dispatch")
+		}
+		if !budget.Deadline.Valid || !time.Now().Before(budget.Deadline.Time) {
+			return time.Time{}, NewErrConflict("Runner dispatch budget is exhausted or unknown")
+		}
+		deadline = budget.Deadline.Time
+	} else if err := tx.QueryRowContext(ctx, `UPDATE deployment_dispatch_budgets
+        SET first_attempt_at=now(), deadline=now()+interval '1 hour', runner_configuration_version=NULLIF($2,'')
+        WHERE deployment_id=$1 AND first_attempt_at IS NULL AND NOT legacy
+        RETURNING deadline`, dep.Id, dep.DispatchRunnerVersion).Scan(&deadline); err != nil {
+		return time.Time{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return time.Time{}, err
 	}
-	return budget.Deadline.Time, nil
+	return deadline, nil
 }
 
 // DeploymentStopEvidence is what DP knows about whether a Runner attempt of one
@@ -97,14 +103,16 @@ type DeploymentStopEvidence struct {
 	CapacityReserved bool
 	// PluginDispatched is set when a plugin operation receipt admitted the
 	// Deployment. Ordinary Core Deployments never have one.
-	PluginDispatched bool
-	RetainedApply    bool
+	PluginDispatched  bool
+	RetainedApply     bool
+	DurablyDispatched bool
 	// Dispatched is set when a durable first dispatch attempt exists, or when
 	// no dispatch budget exists at all and the attempt must be assumed.
 	Dispatched bool
 	// StopProven is set by an authenticated Runner completion: an HTTP result,
 	// the NATS result inbox receipt, or a retained genuine late result.
-	StopProven bool
+	StopProven       bool
+	TransportStopped bool
 	// Acknowledged is set by an audited operator acknowledgement.
 	Acknowledged bool
 }
@@ -115,12 +123,12 @@ func (e DeploymentStopEvidence) OutcomeUnreconciled() bool {
 	return e.Dispatched && !e.StopProven && !e.Acknowledged
 }
 
-// BlocksReplacement fences an Environment only behind a failed
-// plugin-dispatched Deployment with an unreconciled outcome. An ordinary Core
-// Deployment failure never blocks the next Deployment, exactly as before
-// dispatch evidence existed.
+// BlocksReplacement fences a failed Deployment with an unreconciled Runner.
+// Historical Core failures without durable dispatch evidence keep their prior
+// admission behavior.
 func (e DeploymentStopEvidence) BlocksReplacement() bool {
-	return e.Failed && (e.PluginDispatched || e.RetainedApply) && e.OutcomeUnreconciled()
+	return e.Failed && e.OutcomeUnreconciled() &&
+		(e.PluginDispatched || e.RetainedApply || (!e.TransportStopped && e.DurablyDispatched))
 }
 
 func ReadDeploymentStopEvidence(ctx context.Context, tx Tx, deploymentID uuid.UUID) (DeploymentStopEvidence, error) {
@@ -129,18 +137,20 @@ func ReadDeploymentStopEvidence(ctx context.Context, tx Tx, deploymentID uuid.UU
  EXISTS(SELECT 1 FROM runner_job_reservations r WHERE r.deployment_id=d.id AND r.released_at IS NULL),
         (EXISTS (SELECT 1 FROM external_operation_deployments receipt WHERE receipt.deployment_id=d.id AND receipt.org_id=e.org_id) OR EXISTS (SELECT 1 FROM environment_observation_receipts observation WHERE observation.deployment_id=d.id AND observation.org_id=e.org_id)),
         EXISTS (SELECT 1 FROM retained_plans plan WHERE plan.apply_deployment_id=d.id AND plan.org_id=e.org_id),
+        COALESCE(budget.first_attempt_at IS NOT NULL AND NOT budget.legacy,false),
         budget.deployment_id IS NULL OR budget.first_attempt_at IS NOT NULL,
         budget.completion_received_at IS NOT NULL
           OR EXISTS (SELECT 1 FROM runner_event_inbox result WHERE result.deployment_id=d.id AND result.event_type='deployment-result'
                      AND result.org_id=e.org_id AND result.runner_id=d.runner_id)
           OR EXISTS (SELECT 1 FROM deployment_late_runner_results late WHERE late.deployment_id=d.id
                      AND late.org_id=e.org_id AND late.runner_id=d.runner_id),
+        budget.runner_stopped_at IS NOT NULL,
         EXISTS (SELECT 1 FROM deployment_outcome_acknowledgements ack WHERE ack.deployment_id=d.id AND ack.org_id=e.org_id)
         FROM deployments d
         JOIN deployment_environments e ON e.id=d.de_id
         LEFT JOIN deployment_dispatch_budgets budget ON budget.deployment_id=d.id
         WHERE d.id=$1`, deploymentID).Scan(
-		&evidence.Failed, &evidence.CapacityReserved, &evidence.PluginDispatched, &evidence.RetainedApply, &evidence.Dispatched, &evidence.StopProven, &evidence.Acknowledged)
+		&evidence.Failed, &evidence.CapacityReserved, &evidence.PluginDispatched, &evidence.RetainedApply, &evidence.DurablyDispatched, &evidence.Dispatched, &evidence.StopProven, &evidence.TransportStopped, &evidence.Acknowledged)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DeploymentStopEvidence{}, NewErrNotFound("deployment not found for stop evidence")
 	}
@@ -158,7 +168,7 @@ func DeploymentOutcomeUnreconciled(ctx context.Context, tx Tx, deploymentID uuid
 	return evidence.OutcomeUnreconciled(), nil
 }
 
-// EnvironmentFence names the failed plugin-dispatched Deployment whose
+// EnvironmentFence names the failed Deployment whose
 // unreconciled outcome refuses every new Deployment of its Environment.
 type EnvironmentFence struct {
 	DeploymentID uuid.UUID
@@ -199,6 +209,15 @@ func ReadEnvironmentFence(ctx context.Context, tx Tx, stateHead uuid.UUID) (opt.
 func RecordDeploymentCompletion(ctx context.Context, tx Tx, deploymentID uuid.UUID) error {
 	_, err := tx.ExecContext(ctx, `UPDATE deployment_dispatch_budgets SET completion_received_at=COALESCE(completion_received_at,now()) WHERE deployment_id=$1`, deploymentID)
 	if err != nil {
+		return err
+	}
+	return ReleaseRunnerJob(ctx, tx, deploymentID)
+}
+
+// RecordRunnerTransportStop stores scoped evidence of termination without
+// satisfying callers that specifically require an authenticated Runner result.
+func RecordRunnerTransportStop(ctx context.Context, tx Tx, deploymentID uuid.UUID) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE deployment_dispatch_budgets SET runner_stopped_at=COALESCE(runner_stopped_at,now()) WHERE deployment_id=$1`, deploymentID); err != nil {
 		return err
 	}
 	return ReleaseRunnerJob(ctx, tx, deploymentID)

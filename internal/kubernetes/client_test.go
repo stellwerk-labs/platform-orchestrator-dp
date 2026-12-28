@@ -56,6 +56,13 @@ func createTestJobConfig() platformorchestratorcp.K8sRunnerJobConfig {
 	}
 }
 
+func testJobSpec() v1.JobSpec {
+	return v1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{
+		Name: RunnerContainerName,
+		Env:  []corev1.EnvVar{{Name: "DEPLOYMENT_ID", Value: testJobName}},
+	}}}}}
+}
+
 func TestNewKubernetesClient(t *testing.T) {
 	fakeClient := fake.NewClientset()
 	client := NewKubernetesClient(fakeClient)
@@ -72,6 +79,7 @@ func TestKubernetesClient_IsJobRunning_JobExists(t *testing.T) {
 			Name:      testJobName,
 			Namespace: testNamespace,
 		},
+		Spec: testJobSpec(),
 	}
 	_, err := fakeClient.BatchV1().Jobs(testNamespace).Create(context.Background(), job, metav1.CreateOptions{})
 	require.NoError(t, err)
@@ -167,6 +175,7 @@ func TestKubernetesClient_CheckJobStatus_JobExists(t *testing.T) {
 			Name:      testJobName,
 			Namespace: testNamespace,
 		},
+		Spec: testJobSpec(),
 		Status: v1.JobStatus{
 			Active:    1,
 			Succeeded: 0,
@@ -436,4 +445,41 @@ func TestKubernetesClient_GetObjectWarningEvents_EventsForbiddenError(t *testing
 	require.Error(t, err)
 	assert.Nil(t, warnings)
 	assert.Equal(t, ErrK8sActionForbidden, err)
+}
+
+func TestKubernetesClientRejectsForeignJobWithTheDeploymentName(t *testing.T) {
+	deployment := createTestDeploymentSummary()
+	job := &v1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: deployment.Id.String(), Namespace: testNamespace},
+		Status:     v1.JobStatus{Conditions: []v1.JobCondition{{Type: v1.JobComplete, Status: corev1.ConditionTrue}}},
+	}
+	client := NewKubernetesClient(fake.NewClientset(job))
+	_, err := client.IsJobRunning(t.Context(), testNamespace, job.Name)
+	require.ErrorContains(t, err, "does not identify this Deployment")
+	_, err = client.CheckJobStatus(t.Context(), testNamespace, job.Name)
+	require.ErrorContains(t, err, "does not identify this Deployment")
+	_, err = client.CreateJob(t.Context(), createTestJobConfig(), testRunnerImage, "", deployment)
+	require.ErrorContains(t, err, "does not identify this Deployment")
+}
+
+func TestKubernetesClientTerminalJobWaitsForPods(t *testing.T) {
+	job := &v1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: testJobName, Namespace: testNamespace},
+		Spec:       testJobSpec(),
+		Status:     v1.JobStatus{Conditions: []v1.JobCondition{{Type: v1.JobFailed, Status: corev1.ConditionTrue}}},
+	}
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-pod", Namespace: testNamespace, Labels: map[string]string{"job-name": testJobName}},
+		Status:     corev1.PodStatus{Phase: corev1.PodRunning},
+	}
+	kube := fake.NewClientset(job, pod)
+	client := NewKubernetesClient(kube)
+	_, err := client.CheckJobStatus(t.Context(), testNamespace, testJobName)
+	require.ErrorContains(t, err, "non-terminal Pod")
+	pod.Status.Phase = corev1.PodFailed
+	_, err = kube.CoreV1().Pods(testNamespace).UpdateStatus(t.Context(), pod, metav1.UpdateOptions{})
+	require.NoError(t, err)
+	status, err := client.CheckJobStatus(t.Context(), testNamespace, testJobName)
+	require.NoError(t, err)
+	require.NotNil(t, TerminalJobCondition(status))
 }

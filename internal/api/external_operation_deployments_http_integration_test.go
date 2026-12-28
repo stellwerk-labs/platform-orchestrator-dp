@@ -287,7 +287,7 @@ func testExternalDeploymentHTTPAdapterRollback(t *testing.T, forwardStatus model
 	vaultAPIClient, err := vaultapi.NewClient(vaultConfig)
 	require.NoError(t, err)
 	vaultAPIClient.SetToken("test-token")
-	materialVault := vault.NewVaultClient(vaultAPIClient, zap.NewNop())
+	materialVault := vault.NewVaultClient(vaultAPIClient, "secret", "transit", zap.NewNop())
 	cpClient, err := platformorchestratorcp.NewClientWithResponses(coreServer.URL)
 	require.NoError(t, err)
 	coreURL, err := url.Parse(coreServer.URL)

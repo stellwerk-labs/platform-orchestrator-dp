@@ -5,17 +5,29 @@ package vault
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	vaultapi "github.com/hashicorp/vault/api"
+	"github.com/stellwerk-labs/golib/hvaultapi"
 	"go.uber.org/zap"
 )
 
-const (
-	SecretPrefix  = "secret"
-	TransitPrefix = "transit"
+var (
+	ErrSecretNotFound = errors.New("not found")
+
+	// ErrRequestFailed marks every request that Vault refused or did not answer.
+	// It says nothing about whether the requested secret or key exists.
+	ErrRequestFailed = errors.New("vault request failed")
 )
 
-var ErrSecretNotFound = errors.New("not found")
+type requestError struct{ error }
+
+func (e requestError) Unwrap() error        { return e.error }
+func (e requestError) Is(target error) bool { return target == ErrRequestFailed }
+
+func requestFailed(err error, format string, args ...any) error {
+	return requestError{hvaultapi.RequestError(fmt.Sprintf(format, args...), err)}
+}
 
 type VaultClientInterface interface {
 	ReadSecret(ctx context.Context, path string, version int) (map[string]interface{}, error)
@@ -36,12 +48,12 @@ type vaultClient struct {
 	logger      *zap.Logger
 }
 
-// NewVaultClient creates a new instance of a Client for internal Vault
-func NewVaultClient(vaultApiClient *vaultapi.Client, logger *zap.Logger) VaultClientInterface {
+// NewVaultClient creates a client for the KV v2 and Transit engines mounted at the given paths
+func NewVaultClient(vaultApiClient *vaultapi.Client, kvMount, transitMount string, logger *zap.Logger) VaultClientInterface {
 	return &vaultClient{
 		client:      vaultApiClient,
-		path:        SecretPrefix,
-		transitPath: TransitPrefix,
+		path:        kvMount,
+		transitPath: transitMount,
 		logger:      logger,
 	}
 }

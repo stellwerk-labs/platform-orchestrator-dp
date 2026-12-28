@@ -13,7 +13,7 @@ func (vlt *vaultClient) ReadSecret(ctx context.Context, path string, version int
 		if errors.Is(err, api.ErrSecretNotFound) {
 			return nil, ErrSecretNotFound
 		}
-		return nil, errors.Wrapf(err, "failed to read Vault secret `%s`", path)
+		return nil, requestFailed(err, "failed to read Vault secret `%s`", path)
 	} else if secret == nil {
 		return nil, ErrSecretNotFound
 	} else {

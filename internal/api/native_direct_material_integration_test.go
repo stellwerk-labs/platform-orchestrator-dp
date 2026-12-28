@@ -107,7 +107,7 @@ func TestNativeDirectKeyRefusesBeforeRealVaultAccess(t *testing.T) {
 	client, err := vaultapi.NewClient(config)
 	require.NoError(t, err)
 	client.SetToken(os.Getenv("COST_POLICY_TEST_VAULT_TOKEN"))
-	f.server.Vault = vault.NewVaultClient(client, zap.NewNop())
+	f.server.Vault = vault.NewVaultClient(client, "secret", "transit", zap.NewNop())
 	f.server.ControlPlaneClient = nil
 	f.echo.GET("/v1/orgs/:orgId/runners/:runnerId/deployments/:deploymentId/retained-plan-key", service.HandleKey)
 	path := "/v1/orgs/" + queueOrg + "/runners/" + queueRunner + "/deployments/" + apply.Id.String() + "/retained-plan-key"

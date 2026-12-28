@@ -98,12 +98,12 @@ func AcknowledgeDeploymentOutcome(ctx context.Context, tx Tx, orgID string, depl
 	).Scan(&ack.AcknowledgedAt); err != nil {
 		return nil, false, errors.Wrap(err, "failed to record deployment outcome acknowledgement")
 	}
-	if evidence.PluginDispatched {
+	if evidence.BlocksReplacement() && head.Valid && head.UUID == deploymentID {
 		// Requests that waited behind the fenced Deployment never start by themselves
 		// once an operator acknowledges it; the operator deploys again on purpose.
 		if _, err := SettleQueuedDeployments(ctx, tx, environmentID, DeploymentQueueRejected, DeploymentQueueSettlement{
 			ReasonCode:         CodeOutcomeUnreconciled,
-			ReasonMessage:      fmt.Sprintf("plugin-dispatched Deployment '%s' failed with an unreconciled outcome", deploymentID),
+			ReasonMessage:      fmt.Sprintf("Deployment '%s' failed with an unreconciled outcome", deploymentID),
 			ReasonDeploymentID: opt.Of(deploymentID),
 		}); err != nil {
 			return nil, false, err
@@ -119,8 +119,8 @@ func AcknowledgeDeploymentOutcome(ctx context.Context, tx Tx, orgID string, depl
 // dispatch window closes, for an Environment fence or retained Runner ownership.
 func (e DeploymentStopEvidence) acknowledgementConflict(completed, head bool, deadline sql.NullTime, now time.Time) error {
 	switch {
-	case !e.PluginDispatched && !e.CapacityReserved:
-		return NewErrConflict("Deployment has no unreconciled plugin outcome or retained Runner ownership")
+	case !e.BlocksReplacement() && !e.CapacityReserved:
+		return NewErrConflict("Deployment has no unreconciled Runner outcome or retained Runner ownership")
 	case e.CapacityReserved && !deadline.Valid:
 		return NewErrConflict("Runner ownership has no authoritative closed dispatch budget")
 	case !e.Failed || !completed:

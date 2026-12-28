@@ -73,14 +73,15 @@ type DeploymentSummary struct {
 	ModuleArtifacts            []ModuleArtifactRequirement
 	ModuleVersionRequestDigest string
 	// Internal only: caps buffered Runner commands at the immutable first attempt budget.
-	DispatchDeadline     time.Time
-	CostPolicy           *DeploymentCostPolicy
-	RetainedPlan         *RetainedPlanDispatch
-	HasRetainedPlan      bool
-	HasPipeline          bool
-	HasNativeObservation bool
+	DispatchDeadline      time.Time
+	DispatchRunnerVersion string
+	CostPolicy            *DeploymentCostPolicy
+	RetainedPlan          *RetainedPlanDispatch
+	HasRetainedPlan       bool
+	HasPipeline           bool
+	HasNativeObservation  bool
 	// EnvironmentFence is set by ListLastDeployments only, while the item's
-	// Environment refuses new Deployments behind an unreconciled plugin dispatch.
+	// Environment refuses new Deployments behind an unreconciled Runner dispatch.
 	EnvironmentFence opt.Opt[EnvironmentFence]
 }
 

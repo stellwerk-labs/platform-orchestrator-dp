@@ -206,6 +206,9 @@ func (e *ecsRunnerInstance) Start(ctx context.Context) error {
 	}
 	logger.Info("registered ecs task definition", zap.String("task_definition_arn", *td.TaskDefinition.TaskDefinitionArn))
 
+	if !e.Deployment.DispatchDeadline.IsZero() && !time.Now().Before(e.Deployment.DispatchDeadline) {
+		return errors.New("Runner dispatch budget is exhausted")
+	}
 	if rt, err := ecsClient.RunTask(ctx, &ecs.RunTaskInput{
 		ClientToken:    ref.Ref(e.Deployment.Id.String()),
 		TaskDefinition: td.TaskDefinition.TaskDefinitionArn,
@@ -235,6 +238,8 @@ func (e *ecsRunnerInstance) Start(ctx context.Context) error {
 			}
 		}
 		return errors.Wrap(err, "failed to run ECS task")
+	} else if len(rt.Tasks) != 1 || rt.Tasks[0].TaskArn == nil {
+		return errors.New("ECS did not return the launched Runner task")
 	} else {
 		logger.Info("launched ecs task", zap.String("region", runCfg.Job.Region), zap.String("task_arn", *rt.Tasks[0].TaskArn))
 	}
@@ -351,7 +356,7 @@ func (e *ecsRunnerInstance) CheckStatus(ctx context.Context) (*RunnerStatus, err
 	stuckStarting := task.StartedAt == nil && time.Since(ref.DerefOr(task.CreatedAt, time.Time{})) > ecsSchedulingTimeout
 	// Or we've taken too long to stop
 	stuckStopping := task.StoppedAt == nil && task.StoppingAt != nil && time.Since(ref.DerefOr(task.StoppingAt, time.Time{})) > ecsSchedulingTimeout
-	if stuckStarting || stuckStopping {
+	if task.StoppedAt == nil && (stuckStarting || stuckStopping) {
 		return &RunnerStatus{IsCompleted: false, IsStuck: true, Message: fmt.Sprintf(
 			"ECS runner task is stuck in status %s (see https://%s.console.aws.amazon.com/ecs/v2/clusters/%s/tasks/%s for details)",
 			lastStatus, runCfg.Job.Region, runCfg.Job.Cluster, (*task.TaskArn)[strings.LastIndex(*task.TaskArn, "/")+1:],
@@ -360,12 +365,12 @@ func (e *ecsRunnerInstance) CheckStatus(ctx context.Context) (*RunnerStatus, err
 
 	if task.StoppedAt != nil {
 		if task.StopCode != types.TaskStopCodeEssentialContainerExited {
-			return &RunnerStatus{IsCompleted: false, IsStuck: true, Message: fmt.Sprintf(
+			return &RunnerStatus{IsCompleted: false, StopConfirmed: true, IsStuck: true, Message: fmt.Sprintf(
 				"ECS runner task stopped unexpectedly (see https://%s.console.aws.amazon.com/ecs/v2/clusters/%s/tasks/%s for details)",
 				runCfg.Job.Region, runCfg.Job.Cluster, (*task.TaskArn)[strings.LastIndex(*task.TaskArn, "/")+1:],
 			)}, nil
 		}
-		return &RunnerStatus{IsCompleted: true, IsStuck: false}, nil
+		return &RunnerStatus{IsCompleted: true, StopConfirmed: true, IsStuck: false}, nil
 	}
 	return &RunnerStatus{IsCompleted: false, IsStuck: false}, nil
 }

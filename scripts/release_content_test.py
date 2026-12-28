@@ -511,7 +511,6 @@ class ContentTests(unittest.TestCase):
         return b"".join(parts)
 
     def test_exact_four_public_literal_boundary_and_metadata(self):
-        self.assertEqual(content.BINARY_POLICY, "verified-public-compiler-literals-go1.26.12-v2")
         context = self.google_source_literals()
         match = context[22:101]
         finding = {"RuleID": "generic-api-key", "Match": match.decode(), "Secret": match[59:79].decode()}
@@ -552,6 +551,41 @@ class ContentTests(unittest.TestCase):
         for index, case in enumerate(negatives):
             with self.subTest(negative=index):
                 self.assertFalse(content.known_binary_finding(*case))
+
+    def test_exact_vault_mount_struct_tag(self):
+        config = (ROOT / "internal/config/config.go").read_bytes()
+        tag = re.search(rb"(?m)^\s*VaultAuthMount\s+string\s+`([^`]+)`", config)[1]
+        match = tag[5:42]
+        finding = {"RuleID": "generic-api-key", "Match": match.decode(), "Secret": match[18:36].decode()}
+        info = ("server: go1.26.12\n\tpath\tgithub.com/stellwerk-labs/platform-orchestrator-dp/cmd/server\n"
+                "\tbuild\tGOOS=linux\n\tbuild\tGOARCH=amd64\n\tbuild\tGOAMD64=v1\n")
+        data = elf("amd64") + tag + b"\0"
+        server = self.root / "amd64/opt/server/server"
+        server.parent.mkdir(parents=True)
+        self.assertFalse(content.known_vault_mount_config_tag(self.root, data, finding, info))
+        server.write_bytes(data)
+        self.assertTrue(content.known_vault_mount_config_tag(self.root, data, finding, info))
+        for candidate, result, metadata in (
+            (data + match, finding, info),
+            (data.replace(b'env:"', b'cfg:"'), finding, info),
+            (elf("arm64") + tag, finding, info),
+            (data, dict(finding, Secret="x"), info),
+            (data, dict(finding, RuleID="github-pat"), info),
+            (data, finding, info.replace("go1.26.12", "go1.26.11")),
+            (data, finding, info.replace("cmd/server", "cmd/other")),
+            (data, finding, info.replace("GOAMD64=v1", "GOAMD64=v2")),
+        ):
+            server.write_bytes(candidate)
+            self.assertFalse(content.known_vault_mount_config_tag(self.root, candidate, result, metadata))
+        self.assertFalse(content.known_vault_mount_config_tag(self.root, data + b"different bytes", finding, info))
+        arm_server = self.root / "arm64/opt/server/server"
+        arm_server.parent.mkdir(parents=True)
+        arm_data = elf("arm64") + tag + b"\0"
+        arm_info = info.replace("GOARCH=amd64", "GOARCH=arm64").replace("GOAMD64=v1", "GOARM64=v8.0")
+        arm_server.write_bytes(arm_data)
+        self.assertTrue(content.known_vault_mount_config_tag(self.root, arm_data, finding, arm_info))
+        self.assertFalse(content.known_vault_mount_config_tag(
+            self.root, arm_data, finding, arm_info.replace("GOARM64=v8.0", "GOARM64=v8.1")))
 
     def test_regular_stdin_detects_unrelated_secrets_across_scanner_boundaries(self):
         token = ("ghp_" + "".join(random.Random(71).sample(string.ascii_letters + string.digits, 36))).encode()

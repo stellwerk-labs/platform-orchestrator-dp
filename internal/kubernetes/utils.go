@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/pkg/errors"
 	platformorchestratorcp "github.com/stellwerk-labs/platform-orchestrator-cp/shared/v3/genclient"
@@ -114,7 +115,16 @@ func GetJobSpec(ctx context.Context, jobConfig platformorchestratorcp.K8sRunnerJ
 			return nil, err
 		}
 	}
+	var activeDeadlineSeconds *int64
+	if !d.DispatchDeadline.IsZero() {
+		remaining := time.Until(d.DispatchDeadline)
+		if remaining <= 0 {
+			return nil, errors.New("Runner dispatch budget is exhausted")
+		}
+		activeDeadlineSeconds = ref.Ref(int64((remaining + time.Second - 1) / time.Second))
+	}
 	return &v1.JobSpec{
+		ActiveDeadlineSeconds:   activeDeadlineSeconds,
 		TTLSecondsAfterFinished: ref.Ref(int32(DefaultRunnerJobTTL.Seconds())),
 		Parallelism:             ref.Ref(int32(1)),
 		BackoffLimit:            ref.Ref(int32(0)),

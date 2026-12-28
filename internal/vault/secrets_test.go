@@ -27,8 +27,8 @@ func NewTestVaultClient(t *testing.T, baseURL string, httpClient *http.Client) V
 
 	logger, _ := hlogger.NewTestLogger()
 	return &vaultClient{
-		path:        SecretPrefix,
-		transitPath: TransitPrefix,
+		path:        "team/secret",
+		transitPath: "team/transit",
 		client:      client,
 		logger:      logger.Logger,
 	}
@@ -79,7 +79,7 @@ func TestReadSecret(t *testing.T) {
 			Name:            "should return error on bad vault response JSON",
 			VaultStatusCode: http.StatusOK,
 			VaultResponse:   `{ not a valid JSON }`,
-			Expected:        errors.New("invalid character 'n' looking for beginning of object key string"),
+			Expected:        errors.New("failed to read Vault secret"),
 		},
 		{
 			Name:            "should return error on unexpected HTTP status code",
@@ -95,7 +95,7 @@ func TestReadSecret(t *testing.T) {
 				http.HandlerFunc(
 					func(w http.ResponseWriter, r *http.Request) {
 						switch r.URL.Path {
-						case "/v1/secret/data/path/to/secrets":
+						case "/v1/team/secret/data/path/to/secrets":
 							if r.Method != http.MethodGet {
 								w.WriteHeader(http.StatusMethodNotAllowed)
 								return
@@ -128,7 +128,8 @@ func TestReadSecret(t *testing.T) {
 			if expErr, ok := tt.Expected.(error); ok {
 				// On Error
 
-				assert.ErrorContains(err, expErr.Error())
+				require.ErrorContains(t, err, expErr.Error())
+				assert.Equal(expErr.Error() != ErrSecretNotFound.Error(), errors.Is(err, ErrRequestFailed))
 			} else if expRes, ok := tt.Expected.(map[string]interface{}); ok {
 				// On Success
 

@@ -321,7 +321,7 @@ func Test_full_nominal(t *testing.T) {
 		}}}, nil)
 		s, err := r.CheckStatus(t.Context())
 		require.NoError(t, err)
-		assert.Equal(t, RunnerStatus{IsCompleted: true, IsStuck: false, Message: ""}, *s)
+		assert.Equal(t, RunnerStatus{IsCompleted: true, StopConfirmed: true}, *s)
 	})
 
 	t.Run("check status stuck pending", func(t *testing.T) {

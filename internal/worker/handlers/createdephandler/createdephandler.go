@@ -135,10 +135,10 @@ func (h *CreateDepHandler) Handle(ctx context.Context, logger *zap.Logger, deliv
 				} else if _, retry := hmessaging.AsRetryError(err); retry {
 					return err
 				} else if ue := new(usererrors.UserError); errors.As(err, &ue) {
-					logger.Warn("failing deployment due to user error", zap.Error(ue), zap.Any("details", ue.Details))
+					logger.Warn("Runner dispatch encountered a configuration error")
 					return h.failDeployment(ctx, logger, d, ue.Error())
 				}
-				logger.Error("failing deployment due to unexpected error", zap.Error(err))
+				logger.Error("Runner dispatch encountered an unexpected error")
 				return h.failDeployment(ctx, logger, d, "internal failure - please contact support")
 			}
 
@@ -156,6 +156,25 @@ func (h *CreateDepHandler) failDeployment(ctx context.Context, logger *zap.Logge
 				logger.Error("failed to rollback transaction", zap.Error(err))
 			}
 		}()
+
+		if err := model.LockEnvironmentMutation(ctx, tx, dep.DeploymentEnvUuid); err != nil {
+			return hmessaging.NewRetryError(err)
+		}
+		budget, err := h.db.GetDeploymentDispatchBudget(ctx, tx, dep.Id)
+		if err != nil {
+			return hmessaging.NewRetryError(err)
+		}
+		if budget.FirstAttemptAt.Valid {
+			if err := tx.Commit(); err != nil {
+				return hmessaging.NewRetryError(err)
+			}
+			if err := h.scheduleStatusCheck(ctx, dep); err != nil {
+				return err
+			}
+			// An earlier delivery might already have launched the Runner. A new
+			// failure does not invalidate its execution or release ownership.
+			return hmessaging.NewRetryError(errors.New("Runner dispatch outcome is unresolved"))
+		}
 
 		if dep, err = h.db.UpdateDeploymentStatusAndOutputs(ctx, tx, dep.Id, model.UpdateDeploymentStatusAndOutputsParams{
 			Status:           model.DeploymentStatusFailed,
@@ -215,17 +234,18 @@ func (h *CreateDepHandler) handleInner(ctx context.Context, logger *zap.Logger, 
 		}
 		return nil
 	}
+	budget, err := h.db.GetDeploymentDispatchBudget(ctx, nil, d.Id)
+	if err != nil {
+		return hmessaging.NewRetryError(err)
+	}
+	if budget.FirstAttemptAt.Valid && !budget.RunnerConfigurationVersion.Valid {
+		return h.scheduleStatusCheck(ctx, d)
+	}
 	if err := h.loadRetainedDispatch(ctx, d); err != nil {
 		return err
 	}
-	if d.Mode == model.DeploymentModeObservation && time.Since(d.CreatedAt) >= model.RunnerExecutionBudget {
-		budget, err := h.db.GetDeploymentDispatchBudget(ctx, nil, d.Id)
-		if err != nil {
-			return hmessaging.NewRetryError(err)
-		}
-		if !budget.FirstAttemptAt.Valid {
-			return usererrors.NewUserError("observation preparation expired before Runner dispatch")
-		}
+	if d.Mode == model.DeploymentModeObservation && !budget.FirstAttemptAt.Valid && time.Since(d.CreatedAt) >= model.RunnerExecutionBudget {
+		return usererrors.NewUserError("observation preparation expired before Runner dispatch")
 	}
 
 	res, err := h.controlPlaneClient.GetInternalRunnerWithResponse(ctx, d.OrgId, d.RunnerId)
@@ -234,9 +254,16 @@ func (h *CreateDepHandler) handleInner(ctx context.Context, logger *zap.Logger, 
 	} else if res.StatusCode() == http.StatusNotFound {
 		return usererrors.NewUserError(fmt.Sprintf("no runner has been configured with id '%s'", d.RunnerId))
 	} else if res.StatusCode() != http.StatusOK {
-		return errors.Errorf("unexpected status code when getting runner '%s': %s: %s", d.RunnerId, res.Status(), string(res.Body))
+		return hmessaging.NewRetryError(fmt.Errorf("failed to get Runner configuration: HTTP %d", res.StatusCode()))
+	}
+	if res.JSON200 == nil {
+		return hmessaging.NewRetryError(errors.New("Runner configuration response was empty"))
 	}
 	rn := *res.JSON200
+	d.DispatchRunnerVersion = runners.ConfigurationVersion(rn)
+	if budget.FirstAttemptAt.Valid && budget.RunnerConfigurationVersion.String != d.DispatchRunnerVersion {
+		return h.scheduleStatusCheck(ctx, d)
+	}
 	if native, e := model.RunnerSupportsPipeline(rn.RunnerConfiguration); e != nil {
 		return e
 	} else if native {
@@ -267,7 +294,7 @@ func (h *CreateDepHandler) handleInner(ctx context.Context, logger *zap.Logger, 
 	}
 
 	if isRunning, err := runner.IsRunning(ctx); err != nil {
-		return errors.Wrap(err, "failed to check if runner is running")
+		return errors.New("failed to check if Runner is already running")
 	} else if isRunning {
 		// Upgraded legacy attempts retain their conservative admission budget.
 		logger.Info("job already running, ensuring status check is scheduled")
@@ -300,6 +327,12 @@ func (h *CreateDepHandler) handleInner(ctx context.Context, logger *zap.Logger, 
 			return usererrors.NewUserError("retained apply authorization unavailable or revoked")
 		}
 	}
+	// Publish before opening the dispatch window. A broker outage must not
+	// consume the one permitted launch of a retained apply, and a crash
+	// after Begin must leave a durable status check.
+	if err := h.scheduleStatusCheck(ctx, d); err != nil {
+		return err
+	}
 	deadline, err := h.db.BeginDeploymentDispatch(ctx, d)
 	if err != nil {
 		return err
@@ -319,7 +352,7 @@ func (h *CreateDepHandler) handleInner(ctx context.Context, logger *zap.Logger, 
 		return err
 	}
 
-	return h.scheduleStatusCheck(ctx, d)
+	return nil
 }
 
 func (h *CreateDepHandler) loadRetainedDispatch(ctx context.Context, d *model.DeploymentSummary) error {
